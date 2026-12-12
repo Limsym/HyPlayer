@@ -1,0 +1,11 @@
+# HyPlayer Android 开发文档
+
+目标设备为 OPPO Find X8s，运行用户确认的 ColorOS 17。系统构建号、Android API、WebView 和内存页大小通过设备采集确认。首版覆盖应用内登录、授权歌曲播放、歌单音乐地图、分类连续播放和 Windows 分类文件迁移。
+
+- [技术设计](../Android-Port-Design.md)记录源码基线、复用边界、数据和播放架构。
+- [路线图](ROADMAP.md)记录阶段交付物、估算和验收条件。
+- [开发 TODO](TODO.md)记录任务编号、依赖、进度及证据。
+- [开发指南](DEVELOPMENT.md)记录工具链、模块、构建和共用资源。
+- [测试与验收](TESTING.md)记录用例及阶段通过条件。
+- [决策记录](DECISIONS.md)记录技术取舍和重新评估的条件。
+- [真机报告模板](templates/DEVICE-REPORT.md)记录被测版本、环境和结果。
