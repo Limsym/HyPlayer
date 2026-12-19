@@ -1,0 +1,701 @@
+序号,提交日期,SHA,父节点数,主类,重点证据,提交标题
+1,2025-05-06,16e38e1ac2ccb83ecf47de4ce07ccd5d9ef64151,1,流水线,,Update azure-piperline-appcenter-canary.yml for Azure Pipelines
+2,2025-05-11,0432ebad574c0c6b5f7fc22591bb00aaa80b8d8a,1,歌词,,chore(deps): update dependency alrc.converters to 1.1.2
+3,2025-05-11,9d5de1781b01c7d5d8de51b56646685e4ab4a877,1,歌词,U08,feat: add lyric enhancers for improved timing and alignment
+4,2025-05-12,ce48197e06c14acbe3a4c8b23f8788d876953aaa,1,歌词,,chore(deps): update dependency alrc.converters to 1.2.1
+5,2025-05-27,1b88a00cb785769f5dc970c67b17c1129e0e62ad,1,播放与切换,,feat: Implementation of AudioGraphPlayer
+6,2025-05-27,b3512b71bca7c9d428b1c8f5f1348793837a72be,1,播放与切换,,AudioGraph: Remove Unused MediaSource
+7,2025-05-27,a5451c38d94ffc0c08005f9f034138879068df68,1,播放与切换,,AudioGraphPlayer: Improve Code Style Guided By CodeRabbit
+8,2025-05-27,5923defa9fec95540880e50518b7e3d60b3b1195,1,歌词,,[Fix LyricRender Crash When Changing Songs
+9,2025-05-28,87c042fe035841c25adbf3ce5db8fcbe6a56e978,1,播放与切换,,chores: Update Playback Engine
+10,2025-05-28,a9b72d7e423920bc5c2675717232974bf015de84,1,本地与下载,,bugfix: Fix Crashing when launched by Explorer
+11,2025-05-29,e616d57fbf0a66af3f61464239e1780cd8b40010,1,歌词,,BugFix: Fix LyricView Alignment Error
+12,2025-05-30,4926e72213f24b2cd9d5b712b9fe60000a108a5c,1,播放与切换,,feat: Implement CrossFade
+13,2025-05-30,0a7307369c2fcab26bcadb41127442d2b58dbdf2,1,播放与切换,,chores: Restore seeking operation to synced operation
+14,2025-05-31,ebf074df00754dea286216d1c4e76c56d5dcf954,1,播放与切换,,chores: Update FadeManager/ListenTogether
+15,2025-05-31,82a41cc4df8e045202e0d16044fefd4bcfa28066,1,工程与维护,,chores: Update NeteaseProvider
+16,2025-06-03,1b8680b0afb87f782dedb7958c1b3b219cefca9e,1,播放与切换,,chores: Implement AutoPlay
+17,2025-06-12,fbe1dafe6150038bef28bdf1f4b6423a3b12a798,1,播放与切换,,chores: Remove Pre-Load Cache and Update Fade Manager
+18,2025-06-12,56aca4769024a282c2af18fdcfdf83dd09626ffa,1,歌词,,chores: Fix LyricRenderer Drawing Error
+19,2025-06-12,d49757e2016ea66b67c734c3f3d0a7473c0fd2ef,1,播放与切换,,bugFix: Fix Gap-less SongList Switching
+20,2025-06-12,9d8b121b0c03d8ad04bda8a36a32fc833e6f4a04,1,播放与切换,,chores: Improve stability guided by CodeRabbit
+21,2025-06-12,40d47a9f0875b5e3867f2e7cffddae86f43ec3a7,1,架构与模型,,chores: Move Extensions folder to Classes Folder
+22,2025-06-16,5ee9cecfa782b4d75af216a3e35eec4ebe029efa,1,播放与切换,,chores: Revert Removal of SongCache
+23,2025-06-19,9378a02966891921c663f79fd8294c0c4f2619f3,1,播放与切换,U03,bugfix: limit seeking maximum value
+24,2025-06-26,a8358b34647c85eb517d261a71cf6787d805b15c,1,播放与切换,,bugFix: Fix Typo
+25,2025-08-19,fd789207e8f453c8f06677afdbd204b3886e30d6,1,界面与平台,,Feat: 重构主页。
+26,2025-06-26,f55ff54acbe6ac47580706023657a79b76c16542,1,工程与维护,,chore: fix api capture filter
+27,2025-08-20,eeb69c6fdf5f037210148774a51be3110c955cfa,2,合并,,Merge branch 'develop' into feat/visual-refresh
+28,2025-08-21,8ae7f825c688d62d2fae949bd3fe16e2f7dcc314,1,界面与平台,,Fix: 修复卡片点击后没反应的问题。
+29,2025-08-22,d30a97e249625027d0636c19067e1e391b3fa9f9,1,界面与平台,,Feat: 新标题栏
+30,2025-05-17,95b232ba2fe644dca6c03537329515ff5001f85f,1,歌词,,refactor: Remove second timer
+31,2025-05-17,a818dac7397e722578ab48d1e03d80f25ed20d3f,1,歌词,,refactor: CanvasImageBuilder
+32,2025-05-24,3a63fca04af2a98a5e6e4d9c28cf1a698f9643ae,1,歌词,,fix: 修复不播放缩小动画的问题
+33,2025-05-24,76d280689d174ce72f2bc68581040222d7939bb9,1,歌词,,feat: 添加歌词放大时的弹簧函数
+34,2025-05-25,0a94ac38c2ec8e7563d2eaa8f888e9098f172d1f,1,歌词,,feat: 增加FPS设置
+35,2025-06-09,f0a2fbd4c1ba7a4895719565cd269b5fb6fdfe15,1,歌词,,feat: 歌词播放完成时的扫词动画
+36,2025-06-15,89f6cbb38c1836819cb3835ccff589ae2eeb9b95,1,歌词,,update
+37,2025-06-16,f4c67e4d0b28416c5885e34e35148783140ae8a1,1,歌词,,支持歌词放大
+38,2025-07-23,c846df37ac505abb83964a509b5f32dd52c5193e,1,歌词,,优化ProgressBarRenderingLyricLine
+39,2025-07-23,464634e512e1349651882122fb630943f3f5130f,1,歌词,,"Revert ""支持歌词放大"""
+40,2025-07-23,f6c1c3f0ff0afc1c660f070eba99b6252e9c89a0,1,歌词,,暂时移除结束时扫词
+41,2025-07-23,27c814d3b219e0aa6c7edb4e66c957c8d40f3d8e,1,歌词,,修复WidgetPage中未正确使用RomajiSize的问题
+42,2025-07-23,98e51a83ebf71e0d856c361b8654534a3c84ce85,2,合并,,Merge pull request #640 from HyPlayer/refactor/LyricRenderer
+43,2025-07-23,f4cedbbe7d9c2b5a260e9a6c2a59bffffd76a3a9,1,歌词,,修复surplus计算不正确的问题
+44,2025-06-19,fa3cedbebff1ee34b6e503ea93fe788429b11aa6,1,账号与数据,U04,feat: implement API caching mechanism for improved data retrieval
+45,2025-06-19,c29cf5c7d65ac5de24f1e01383191b44da13c362,1,工程与维护,,chore: Update NeteaseProvider
+46,2025-06-19,0359e9065f6aafcced29cb10669cf9022343515c,1,歌词,U08,feat: add lyric cache
+47,2025-06-20,584ebce8e2d544c5fee8bbecca84187703df09a2,1,账号与数据,,fix: fxi comment cache key
+48,2025-06-20,fd059212867577828c43d9f191f01de81074d256,1,歌词,U08,fix: 修复加载本地歌词的缓存
+49,2025-06-20,5b10ac729f1bac0809bd2234270e859451c978a4,1,歌词,,fix: karaoke word to property
+50,2025-06-21,f3b59e94f15d5ff9a930bf933194c15303b42099,1,账号与数据,,"fix: use NewtonJson, STJ will crash the app"
+51,2025-06-22,cf828cd43f2959a1010547a0c7c05dcb8494b173,1,账号与数据,,fix: 修复错误类型
+52,2025-07-24,221cc7a02affa4e5b34e0f6099b5d9c9ff5e2cf3,1,账号与数据,,chore: 优化 API 结构
+53,2025-07-24,1357d6b93745bf587b0801302677ca0e5dab044c,1,账号与数据,,fix: fix cache not running
+54,2025-07-24,d9bd2c6b60de6fbed0bc4ae54bc98390103ea7da,1,账号与数据,,chore: 强制化 Cache Type
+55,2025-07-24,2dfdfe57e7fd83527f4d80a86aff184990e28db6,1,账号与数据,,fix: 修复缓存清理
+56,2025-07-24,d60b188681a42e6cca5b2053398e47d585bc7db1,1,账号与数据,U04,chore: 允许失效缓存
+57,2025-07-24,d648043537d437fb839ea69d57f25b65e4c17fee,1,账号与数据,,chore: clear container before load
+58,2025-07-25,e4beaa63e0c02912957141dfc4048a2ea9670889,1,账号与数据,,fix: fix race condition
+59,2025-07-25,d2f5f4b29412fa9c90f2b0168049a3ab1098afa5,1,界面与平台,,chore: 无图模式跳到干净页面
+60,2025-07-25,12de5654000c924fb811873c6d8d2777866501f7,1,界面与平台,,chore: fix ui error
+61,2025-07-25,03fca252a8ace57fc76b01d8b30dfd3422f25e96,2,合并,,Merge pull request #638 from HyPlayer/feat/api-cache
+62,2025-07-27,5a9a6cfe19f1ab9881efd1625b1dd283ee338c25,1,界面与平台,,feat: 新增缓解方案
+63,2025-07-28,c6d16226c01f77149a88b09646b34fd88a8d6ef7,1,账号与数据,U01,fix: clear login cache after successful login
+64,2025-07-30,06751891da59a445cb3400ad888d4bc89b6d1e2b,1,界面与平台,,chore: try to overcome visual glitch in Settings
+65,2025-08-12,f6dae640a26b0c1ff637e4f8c39ca31b8a12ea18,1,账号与数据,,chore: fix artist null error
+66,2025-08-15,9273b67dfa71cbf1acd7de3f856af1e534802804,1,界面与平台,,improve: 优化PlayBar颜色，优化ExpandedPlayer布局
+67,2025-08-18,c6b8dfe4c665fa8ec5a737ee9311113a1f2b2ef7,1,界面与平台,,feat: 标题、作者栏居中
+68,2025-08-24,27f92f319a06183156b8b259c9bf11c745f88c15,2,合并,,Merge branch 'develop' of https://github.com/HyPlayer/HyPlayer into feat/visual-refresh
+69,2025-08-24,f98a69323bb7771d872f176cf481a6dcb0967c52,1,工程与维护,,chores: 代码清理
+70,2025-08-24,6057475d2cc40a1df47503ba93d24e2d1dc7d106,1,播放与切换,,bugfix: 修复部分播放问题
+71,2025-08-28,87751219cc73592fcae53c25c6ab436a5bdd2052,1,播放与切换,,bugfix: 尝试修复部分场景下爆音的bug
+72,2025-08-28,305ca2768cc6c29f0c86f0b850e9ccaca1f283b3,1,工程与维护,,Merge branch 'feat/visual-refresh' of https://github.com/HyPlayer/HyPlayer into feat/visual-refresh
+73,2025-08-28,653e7407266eba5e87f29e325e73e7464df4ba70,1,界面与平台,,bugfix: 补全依赖
+74,2025-08-24,305f33b10b473a58833806580f6fe77e96cdfb73,1,界面与平台,,Fix: 解决标题栏无法点击的问题。
+75,2025-08-24,11819d5134212b12f5e2f8a5c198047774b0d846,1,歌词,,fix: 修复字号错误
+76,2025-08-25,e0ac0976ca1a0dbeb45962820e18bbbfbf3296b4,1,界面与平台,,Fix:修复了标题栏布局错误的问题。
+77,2025-08-26,a7a58d621ef020de6d6302fe50d9ee92ac85f28f,1,界面与平台,,Feat: 调整PlayBar样式
+78,2025-08-27,aefffc9fedf60baa10d2368c23db582e0181665a,1,工程与维护,,chore: 尝试升级 TPV 版本
+79,2025-08-27,92981f09e8e7c42346b4cac96a14a4da931c943a,1,工程与维护,,chore: Update submodule
+80,2025-08-27,a63ea1a464fe0f786fdff28d2a01a66c6ceadb07,2,合并,,Merge branch 'develop' into feat/visual-refresh
+81,2025-08-27,d218f5d15a6361e8f98f8623e8dd0b59cc2462fa,1,工程与维护,,chore: 升级子项目 Version
+82,2025-08-28,5577b99e1ad625f2479c7cc3ddc998fcc022c78f,2,合并,,Merge branch 'feat/visual-refresh' of https://github.com/HyPlayer/HyPlayer into feat/visual-refresh
+83,2025-08-28,f708a0e6707af533642ed3fd01fe5771ee1c3537,1,播放与切换,,bugfix: 修复错误释放SemaphoreSlim 的 bug
+84,2025-08-28,8d98f8261d737554f922c583d87a74aa3c742dcf,1,账号与数据,,bugfix: 修复永远不会读取缓存的bug
+85,2025-08-28,901fe2bdbd07ea406aaa832dcfa6f010341a324e,1,界面与平台,,chores: Update Impressionist
+86,2025-08-28,cb4bc66ed2ace6f53e84064f4c316cc16e2ab532,1,界面与平台,,chores: Update Impressionist
+87,2025-08-30,3f6028041d390a46cc760b1bb5b0369cb15bbd63,1,账号与数据,,"bugfix: 修复无法使用热重载的问题, 修复HyPlayList无法正确调用歌单缓存的bug"
+88,2025-08-27,64ea78a01a88861b4755c90e7d59b3b12c1d024b,1,界面与平台,,Feat: 修改欢迎界面，使其更符合Fluent Design规范。
+89,2025-08-28,308d83ae26bc0c05ea331362e140eb8b18deea86,2,合并,,Merge branch 'feat/visual-refresh' of https://github.com/HyPlayer/HyPlayer into feat/visual-refresh
+90,2025-08-29,ebed58dc758a5692a828cd95dc67ce2f89379cfe,2,合并,,Merge branch 'feat/visual-refresh' of https://github.com/HyPlayer/HyPlayer into feat/visual-refresh
+91,2025-08-29,1497796696f5afb27a6b3222877b64f55fb7f6e6,1,界面与平台,,Feat:主页加入下拉刷新
+92,2025-08-29,deab9bd5e47690e738f906b95dc11b3b10083819,1,界面与平台,,Feat: 修改搜索框文字
+93,2025-08-29,2e60691895dc60bed8dee7cd687ca55e9ebf463c,1,歌词,,Remove: 移除旧版Toast歌词。
+94,2025-08-30,0a7aa29a053e8ca2a9698eccc8b6ae61db5dbbd6,2,合并,,Merge branch 'feat/visual-refresh' of https://github.com/HyPlayer/HyPlayer into feat/visual-refresh
+95,2025-08-30,bcf0251bf3434512014e0271b271b92ec10fbafb,1,播放与切换,U06,"bugfix: 修复点击同一首歌导致播放错误停止的bug, 修复部分无法反序列化的bug"
+96,2025-09-11,49e458d65435298abcf33f213287841e83a6215c,1,界面与平台,,bugfix: 修复无法正常显示左半部分菜单的bug
+97,2025-09-16,6801be50a2d2584c0fe3abafedb7bed350a85112,1,播放与切换,U11,bugfix: 修复部分情况下操作过快导致无法正常切换设备的bug
+98,2025-09-20,c11aec4fae3527cc3fcf3201de49f57991754a47,1,播放与切换,,chores: 优化FadeManager在非单曲循环下的行为
+99,2025-10-15,362505c9a10966bf49460268da88380826186e6e,2,合并,,Merge pull request #644 from HyPlayer/feat/visual-refresh
+100,2025-10-15,63aaed0c8c5765db8a51817f919cacd449752600,1,工程与维护,,chore(deps): update dependency communitytoolkit.labs.uwp.titlebar to 0.0.1-build.2212
+101,2025-10-15,76a64c0c47b91d68c83c07e331e916d75b42953d,2,合并,,Merge pull request #649 from HyPlayer/renovate/communitytoolkit.labs.uwp.titlebar-0.x
+102,2025-10-15,3d7e543ec0cc83c1dd0e60c1e85ea2a31067ad03,1,工程与维护,,chore(deps): update dependency newtonsoft.json to 13.0.4
+103,2025-10-15,d85a5666765932a7624737c795cb2c296419f24e,2,合并,,Merge pull request #650 from HyPlayer/renovate/newtonsoft.json-13.x
+104,2025-10-09,3fa1e282be724ad6b3f0e6c3e0b3dd9dacbcb2cd,1,工程与维护,,chore(deps): update dependency qrcoder to 1.7.0
+105,2025-10-15,2d745a81c048661ea7d8174e5bd00c27d49a653c,2,合并,,Merge pull request #648 from HyPlayer/renovate/qrcoder-1.x
+106,2025-11-10,6dff34d71050453e3f9dfd91fb2684245a48bd86,1,本地与下载,,chore: 增加文件名音乐ID
+107,2025-11-10,b4df84df10d0cd3934d9faff0ee947f48dd9a576,1,扩展服务,,fix: 修复播客播放无限加载的问题 (Fix #636)
+108,2025-11-10,ec1e2cb1003f9bb832d5da70d0c5a1b25ddb4805,1,界面与平台,,chore: 修正图标
+109,2025-12-24,28e8dc54f8039cae1293a9d4840c2dd7c26bd303,1,播放与切换,,fix: 修复部分播放冲突问题
+110,2025-12-24,861c5e536c9bb6afa3466eef476f0d11caf8fba6,1,账号与数据,,chore: Push missing file
+111,2025-12-24,fbed837de682d0bd6b38ecd8da92a2127fd4c96d,1,工程与维护,,feat: 新增编译信息
+112,2025-12-24,5c9600d28815466aaa0b7cee301b051c1aba6783,1,工程与维护,,chore: 提交 BuildInfo 文件
+113,2026-01-01,06abb86ccaeef2be024b4df2cdb1988428736f56,1,工程与维护,,chore(deps): update hyplayer.neteaseprovider digest to b8df0cf
+114,2026-01-01,e6608dc5a8d113bafb26c50338e6b61f6dccc45b,1,界面与平台,排除,feat: 新增音频可视化
+115,2026-01-01,28dafc43df5712f82cd7bf710c55e788593fd64a,1,界面与平台,,chore: 调整 FFT 参数
+116,2026-01-01,8d671cebf453ea23204bdf3ce350c1b5187897bd,1,播放与切换,,chore: 优化播放体验
+117,2026-01-02,e542c67981e687ce38504c9ea014aaaddd8efa91,1,界面与平台,,feat: 所有共用一个动态 Canvas
+118,2026-01-02,f15c333eb9465bb3b56f5ce9636394124ee03e2c,1,流水线,,chore: 适配新版 slnx
+119,2026-01-02,26d712d032a1d5c5003bc9b5735609a513bba7ac,1,流水线,,chore: Update Build .NET Sdk Version
+120,2026-01-02,6115ec3ca022bc213b86c3caf73d0f558c795c8f,1,工程与维护,,chore: 撤回 Field Keyword 修改
+121,2026-01-02,0b624e04f849ff3e8970cc1b4c039f02b0b2a1d9,1,界面与平台,,[FOR-TEST] 强制某些设置项
+122,2026-01-02,f112bd5c8c479b15dc16483c634d0f5c6ff9575d,1,资源与性能,,fix: 修复内存泄漏问题
+123,2026-01-07,9bc127918a3b3b5639105922ee46ababd5f254fa,1,工程与维护,,"chores: Bump dependencies, update FFT Processor"
+124,2026-01-07,7d19df67d53dcad37301bd59e834cec34a5f6f02,1,播放与切换,,bugfix: 修复部分情况下FrameOutputNode未被正确添加或移除的Bug
+125,2026-01-07,5877909448e1a52fcb7b3116b0139bbf1942d06d,1,播放与切换,U11,bugFix: 修复切换音频设备后无法正确切歌的bug
+126,2026-01-09,48059955503bd4c43abc137689e401c64e612c5d,1,播放与切换,U11,BugFix: 修复无法在非48000Hz采样率设备上运行的Bug
+127,2026-01-09,fc1c2134559b651b731a1a51c26254616997de9a,1,资源与性能,,feat: 移除许多无用的IDisposable实现
+128,2026-01-10,58dc4be65bf20581ab53bfa593e55e1eca0d5336,1,工程与维护,排除,Switch to Modern UWP
+129,2026-01-10,aee90b7d52ca33638dc914525d59baae981d6d18,1,工程与维护,,submodule: Switch to Modern UWP
+130,2026-01-10,9707dad87b21be70c8d32983808447e9bcf9a1f7,1,工程与维护,,chores: Remove Duplicated Files
+131,2026-01-10,ffa2db8969b93ab30c1224103b89f83298b89dad,1,界面与平台,,chores: Remove Xbox GameBar
+132,2026-01-10,54a84d0baccce784c4cf54f91e795c1642b6f51a,1,界面与平台,,refactor: remove PivotEx
+133,2026-01-10,6671099a8b8de64a5e6fd6fdeb5ef3a8fc871ba1,1,工程与维护,,fix cast
+134,2026-01-10,b39c461084e242e47bad82cdbe98380c41a0b92f,1,界面与平台,,"chores: Remove rosyln extensions, Update FFT Processor"
+135,2026-01-10,f830526377efb9e0b21ac57e8220bb5d59677e32,1,工程与维护,,Chores: Switch to System.Text.Json
+136,2026-01-10,9492c2e76b05a6f1bcfdd36bd64d73cf57345333,1,本地与下载,,revert: Revert NCMFile Changes
+137,2026-01-11,7dc4c4a7ed4db9e58ecc13d5e0df889cfc62dc97,1,工程与维护,,WIP: Prepare for NativeAOT
+138,2026-01-11,fc7ecc87099cf91859bc0284a21303f31c781518,1,界面与平台,,BugFix: 修复歌手页面错误逻辑
+139,2026-01-11,d73ec8ca68f11a0a3e4ab8332b73c36dab46238c,1,界面与平台,,bugfix: Fix ExpandedPlayer Crash
+140,2026-01-11,cea3adc41cf41271d5c138014a6d6a6f36e6577f,1,工程与维护,,chores: DiableRuntimeMarshaling
+141,2026-01-11,387741548a56acc6d07ee8e2efce73f76c79c333,1,界面与平台,,bugFix: Fix UpdateManager and Settings
+142,2026-01-11,912362bebbd7592c589e25731885dfaefe2a47e9,1,工程与维护,,chores: Make WinRT-Related Classes Partial
+143,2026-01-11,bec598a900c0bca5b3139891726c119d96f1a2ff,1,界面与平台,,BugFix: Replace RefreshAlbumCover's Dispatch.RunAsync to Common.Invoke
+144,2026-01-12,01fd12420660248964c694376729ddf13ca28ce4,1,播放与切换,,bugfix: 修复音频处理时机不正确的bug
+145,2026-01-12,84c6fef174e6594e7b516900e7f81dcd5be18c71,1,工程与维护,排除,chores: Add Independent Wapproj
+146,2026-01-12,429457f97fee5f4b2b76a6b0a28daa0c522c123c,1,工程与维护,,chores: Prepare for the AppxPackage
+147,2026-01-12,53647d26af8c3dbf710c63fd5cbbc4da5eadecf2,1,工程与维护,,revert: Revert NeteaseProvider TFM Changes
+148,2026-01-13,21755efb9dc10875d785f2ed7f833332ba682406,1,界面与平台,,Feat: 恢复PivotEx和其他背景选项
+149,2026-01-13,7e06809f9a5fd29b83df14ad52fa49108a3b531b,1,界面与平台,,bugfix: 修复无法正确进行拖动的bug
+150,2026-01-13,a1851cdd3ab63063333066a01ca10f873a9a1d26,1,工程与维护,,bugfix: 修复WinRT相关类未添加partial的问题
+151,2026-01-13,9249ae7cd22b5df8b39baa90c22693935696949d,1,工程与维护,,chores: Add partial to class in Chopin and Kawazu
+152,2026-01-13,52e005974e91f6dba1bc2a1c2ab3a8bc126eea6c,1,资源与性能,,chores: Dispose DrawingSession in the ExpandedPlayer
+153,2026-01-13,c2737962a9e7eb6f1433c83752c7d0084249fce1,1,资源与性能,,chores: 当背景非Isolation时不初始化ShaderEffect
+154,2026-01-13,7e11251009c2230708ed476e833f8b927582f484,1,资源与性能,,feat: 使用AsyncEx降低封面占用
+155,2026-01-13,62ea49e042122ed4a8948784e7bdb11a4b84b3b8,1,资源与性能,,feat: 使用CloneStream替换AsyncEx
+156,2026-01-14,61f00f44c80d1e15298a1d3b8c5513027fe7836b,1,资源与性能,,bugfix: 修复潜在的内存泄漏问题
+157,2026-01-15,f5f52355f84530163f88d2fda5422e6ecc2e604d,1,扩展服务,,chores: Restore Last.FM
+158,2026-01-15,127b9edbe392c90a8bae016d0afc20766f3bbefa,1,工程与维护,,chores: Update Dependencies
+159,2026-01-15,319a104b5915fa60b5b763f0aeb61f96c1bbc524,1,工程与维护,,chores: 恢复包名更改以保持软件兼容性
+160,2026-01-15,2a619bb7770ebd1e1372c9e55a5e25d11fc437b1,1,界面与平台,,chores: 设置项补全
+161,2026-01-15,0b465fae652938f057699f62ddbfcce95cd41cde,1,界面与平台,,chores: Restore Xbox GameBar
+162,2026-01-15,8a2e5b9a0396829ed7d71a2c66129652786db26e,1,界面与平台,,chores: 移除沉浸模式相关代码
+163,2026-01-16,4d2bc6c34a2d032c0174f254d46732da0b77910e,1,队列与恢复,U16,"bugfix: 修复私人FM添加时可能会导致切换歌曲的bug, 修复随机播放切换其他列表时仍显示随机列表的bug"
+164,2026-01-16,9d70ba166f8203f4e1d9b0defa919f33631accc4,1,扩展服务,,Update LiteFM Platform
+165,2026-01-18,5c47b10021ab835ca726d15c0a021aabf408bcfd,1,扩展服务,,Import LiteFM as Nuget Package
+166,2026-01-19,14d4e8eb589620f6e0545f689a8786a2e8ad9652,1,播放与切换,U03,chores: 优化SMTC，优化Seek逻辑
+167,2026-01-21,b592b80df856d39ddbd47896ed17563b91597a98,1,架构与模型,,Replace Locator to IoC
+168,2026-02-05,03128117c9768a0fa95fcbade37e5a76243a8419,1,架构与模型,,chores: 优化变量命名
+169,2026-02-05,532cabae98e5602bb14156a2ad3334a0dca372ec,1,架构与模型,,chores: 实现Me的MVVM接入
+170,2026-02-06,24fde288ef0fe8b5122e51568c20f58bc668c946,1,架构与模型,,"chores: 拆分Common, Settings, HistoryManagement; ExpandedPlayer, ArtistPage, 接入MVVM"
+171,2026-02-06,cf6068e9da82c22fca8f03340170c669e9596db5,1,架构与模型,,chores: 清理代码，更新Impressionist
+172,2026-02-06,ce526831d964444c822f8a17ebf795fb2adf6e4b,1,工程与维护,,bugfix: 修正无法编译的问题
+173,2026-02-07,b77342184537aea24c3db8ba1afb09389a40b3c1,1,扩展服务,,chore: Fix Cloud Upload while exist
+174,2026-02-07,13ba679ddfc6df06a7c3166b961c4135867ca126,1,工程与维护,,chore: Update submodule
+175,2026-02-09,7dc24bf3da7421c67f22e752383bbd1b46e867cd,1,工程与维护,,chore: Update submodule
+176,2026-02-09,853519b2cd92dfd20d0997ab082790b8b4077081,1,工程与维护,,chores: Force character set to UTF-8-BOM
+177,2026-02-10,7d3458087bf0213ac4514b3d7897d6bf517f6e24,1,工程与维护,,chores: Update Submodules
+178,2026-02-10,53822c19a2b7f86351d1eee7d5ed91a314c1f16c,1,界面与平台,,chores: Update Isolation And Impressionist
+179,2026-02-10,e5e73b32a02e1c2a0a2c154b1dd00f3f8212842a,1,界面与平台,,chores: 移除Isolation光带选项
+180,2026-02-10,a930a6494704982f98ca32041a0645db6a11e533,1,界面与平台,,chores: 优化取色方案
+181,2026-02-10,3d4f0b15a61e3367a90707117ccfb2214e336843,1,流水线,,Create dotnet-desktop.yml
+182,2026-02-10,fe335339134e453b2280b7efa3d03ee03d927db5,2,合并,,Merge branch 'modern-hsv' of https://github.com/HyPlayer/HyPlayer into modern-hsv
+183,2026-02-10,0a3793dcf34fdd9bfef19810040bf463cc12467b,1,流水线,,Update dotnet-desktop.yml
+184,2026-02-10,9b8cd1842d9691d9b742bdb40181f3b036e8f327,1,流水线,,Update dotnet-desktop.yml
+185,2026-02-11,23593f63e268bf6d0a6bbe112ab7f876b7cccb2f,1,流水线,,Update dotnet-desktop.yml
+186,2026-02-11,054fbe2f65efc106c15d9fea36aa12ed48343d65,1,流水线,,Update dotnet-desktop.yml
+187,2026-02-11,6d542814282d1543b9336049af7ece8d7fbb9db3,1,流水线,,Update dotnet-desktop.yml
+188,2026-02-11,1b7a8568e878b1f5ad86c444e0a8daf9aa19902d,1,扩展服务,,chores: Remove Inflatable.Lastfm
+189,2026-02-11,336406099abc95bf23a3c03469dc56b0e4b415fe,1,工程与维护,,chores: Add RuntimeIdentifiers
+190,2026-02-11,fdc7c216917eaf43c05f1d7ff2f9969e67d75575,1,流水线,,Update dotnet-desktop.yml
+191,2026-02-11,11da3196886e3fec8807595de90f59c007bb00f9,1,流水线,,Update dotnet-desktop.yml
+192,2026-02-11,f537ff3bf1e1dc2ba8378a191e04cfdaec9347ae,1,流水线,,Update dotnet-desktop.yml
+193,2026-02-11,3152a05571aa2442b6178e1abba9587416bec110,1,流水线,,Update dotnet-desktop.yml
+194,2026-02-11,66f4c9bf771481316f7efddeec1908a3d770b2d1,1,流水线,,Update dotnet-desktop.yml
+195,2026-02-11,cec3a09791711e60555e71ce8d79518f04bf8bc0,1,流水线,,Update dotnet-desktop.yml
+196,2026-02-11,ba207368699b5c629e738a4c95c8c0f4518b929d,1,流水线,,Update dotnet-desktop.yml
+197,2026-02-11,4124a9bc58c6a186344c5009c96c58e86d78dc09,1,流水线,,Update dotnet-desktop.yml
+198,2026-02-11,52545d55d42158b64aee2956e7b29fb537b421e8,1,流水线,,Update dotnet-desktop.yml
+199,2026-02-11,0e764debf65addec76a7e4f56463cd3f52b84cd8,1,流水线,,Update dotnet-desktop.yml
+200,2026-02-11,35f34909afeeadff29bb79c5c4f9bbc3b2adda05,1,工程与维护,,debug: 添加调试代码
+201,2026-02-11,de2d95e356d67917b9157042b2f01b9112ad75ba,1,流水线,,Update dotnet-desktop.yml
+202,2026-02-11,4a32ed1a3e3f89f923ea3e48f1178e64968792ef,1,流水线,,Update dotnet-desktop.yml
+203,2026-02-11,5d7f78044c789fa03a4fae651e8641609b1cce32,1,界面与平台,,bugFix: 修复无法正确加载设置页面的Bug
+204,2026-02-11,e80ccc19290afb42eccca9531ac2683a5b6ed581,1,流水线,,Update dotnet-desktop.yml
+205,2026-02-11,e27f99738dcffdeb78529b95c2dc574d81d27d7a,1,扩展服务,,"bugfix: Update Dependencies, Fix Daily Recommend Errors"
+206,2026-02-11,4d9e7f7df999d0961bf2f9c8e27242332fcb78b3,1,界面与平台,,bugfix: 修复在Appx打包情况下XboxGameBar无法正常使用的bug
+207,2026-02-11,b69579291360bfdf161967a49cfa18c99be2777d,1,播放与切换,,bugfix: 修复在交叉淡化启用情况下无法正确切换歌曲的bug
+208,2026-02-11,2ae3a3a932624f90efdc7f363488cc642dfc4630,1,界面与平台,,feat: 修改部分功能描述及默认值
+209,2026-02-11,0fd711eee1e4943ec78d2049d8bc0036ff6b2993,1,界面与平台,,bugfix: 修复无法正确打开设置页面的bug
+210,2026-02-11,0e50f82a98eefd38a83e3f285946ef06c12125ac,1,界面与平台,,"Revert ""chores: 移除Isolation光带选项"""
+211,2026-02-11,ad7d683078ff79fc9c3d2963d4b6d7db5d75d75b,1,界面与平台,,chores: Restore Isolation LightWave
+212,2026-02-12,4c126888c46b9b53d6e11c321104cc4ce4b3c04d,1,界面与平台,,chores: Update Isolation
+213,2026-02-12,5cd81442ad8279e80ad44bf319252a96726cf9f2,1,界面与平台,,chores: Update BasePage and Search
+214,2026-02-13,42bc35a607d138305d5ea45ee39c554787871d7a,1,资源与性能,,bugfix: 尝试修复内存泄漏问题，优化性能
+215,2026-02-13,c3f208225cb173aca5f9f4f551dcdce715b45f23,1,资源与性能,,bugfix: 尝试优化内存占用，优化代码
+216,2026-02-13,9cbed1c48fe343049c5570c126a8d4b090724ed5,1,本地与下载,,chores: Fix TagLib Issue Created By Reflection
+217,2026-02-13,b906d9b26b11da35ca417555eb18cb475b9bcf32,1,界面与平台,,BugFix: 修复歌单界面未加载颜色的bug
+218,2026-02-13,64bc4e59831a93a547dff5877e910cc2af3e197c,1,扩展服务,,bugfix: 修复无法正常使用Last.FM的bug
+219,2026-02-14,b0255cfc578d48ad237eb2e5c06bebd6c51883ea,1,工程与维护,,Dependencies: 更新NeteaseProvider
+220,2026-02-14,767d9891aba6757c29c5a96ea7bc0c816a73cc80,1,架构与模型,,"chores: 优化PlayItem逻辑, 实现FavoritePage MVVM"
+221,2026-02-14,c82e020d800b8bb56e71db616d15b76e7d65ad15,1,流水线,,Update dotnet-desktop.yml
+222,2026-02-14,fa3c3cd4f1ab1f99afed07279b64d076ce7a6707,2,合并,,Merge branch 'modern-hsv' of https://github.com/HyPlayer/HyPlayer into modern-hsv
+223,2026-02-14,5dc5c9c8a2830ec0352e6c289f601de59fd6540c,1,流水线,,Update dotnet-desktop.yml
+224,2026-02-14,c39fedb66df17a7f8ecbb5e979a7391298efdece,1,流水线,,Update dotnet-desktop.yml
+225,2026-02-14,e545fae79f64947a06226f0e026c774d1cdeb449,1,流水线,,Update dotnet-desktop.yml
+226,2026-02-14,ba5160ac4d38f6371bae119ad35a7e5e4af51071,1,流水线,,Update dotnet-desktop.yml
+227,2026-02-14,0609932aa875e46a80df2d238c0d4ccfe54a38cb,1,播放与切换,,bugfix: 修复无法正确加载歌曲的bug
+228,2026-02-15,bf459c563483cdace7bdcc1ac40ac8984cb1b98b,1,界面与平台,,bugfix: 修复歌手页面无法显示全部歌曲专辑封面的bug
+229,2026-02-15,bb9d93672ecb5545d8fa46a9933f6f7c23fc1711,1,歌词,,chore: 优化修复对于 AMLL TTML DB 的支持
+230,2026-02-15,378808d554fff59ad5eacd0d6c4e394b88f91642,1,界面与平台,,bugfix: 移除PivotEx
+231,2026-02-15,b8eb24ba2f0777aa6c6069f1accb68af30f51efb,1,资源与性能,,chore: Add gc leak check
+232,2026-02-16,3e90dc8263214a53288f52848dcf9507d74f7e00,1,工程与维护,,bugfix: 修复无法正常保存数据的Bug
+233,2026-02-16,74e806433ff3463f6706e11876fc36b89f3022f3,1,资源与性能,,bugfix: 修复HomePage 内存泄漏的问题
+234,2026-02-16,09a172d569f570372233c26cf5127cdd08580044,1,界面与平台,,bugfix: 修复无法正常收起PlayBar的bug
+235,2026-02-16,49690d8d43547d86a60ffc4b05bd1f5b808b9cff,1,资源与性能,,bugfix: 修正无法正确设置CoverStream的Bug
+236,2026-02-16,0f6bfbed460fa09711e68410757a1b384379a1d4,1,界面与平台,,chore: 移除 SelectableTextBox
+237,2026-02-16,afaa84984190d5383cd9cc145427643b14ff6c56,1,歌词,,chore: 优化 LyricRenderer 性能和样式
+238,2026-02-16,cce57e0ca65680266b3689e5b67119decf62f03f,1,歌词,,chore: LyricRenderer 性能优化
+239,2026-02-16,726bbfbffd48f4152d0e31f5b7cfc5d513c6b12d,1,歌词,,chore: 修复错误抬升
+240,2026-02-16,8e60d4cab9557a1cdf4cbc5df8be3f8e2698a835,1,歌词,,chore: 修复内存占用过高
+241,2026-02-18,f6c4ae0fa6300b2a428cd633f722003e971eb89a,1,歌词,,chores: 优化LyricRenderer性能
+242,2026-02-20,4fd037730f2275454029fe1c87d28a68f74c961a,1,界面与平台,,"Revert ""bugfix: 移除PivotEx"""
+243,2026-02-20,a83b822eb40e8a5fcec27e7db323b0ee9527f700,1,资源与性能,,chore: 修复内存泄漏问题
+244,2026-02-20,91d0b27deca4643c164a283f7dfa959c39a67d2d,1,歌词,,chore: 修复对其方式导致的问题
+245,2026-02-20,037f5d226fe1b69fa39b2e006d5ca6b0d2feebea,1,歌词,,chore: 增加 Backing Field 缓存
+246,2026-02-20,8905ee81dde70d3ce4f5c193d2efd709434cc4f0,1,歌词,,chore: 允许控制是否预渲染合成
+247,2026-02-20,8d9306892cce3717fa03c530f7d33c56f00d65cd,1,歌词,,fix: 修复非逐字行扫词
+248,2026-02-22,6ed3ad19a61417c0a590c0c94fe8f5a6ea90fe92,1,播放与切换,,"Remove PivotEx and Update Impressionist, Fix AudioGain"
+249,2026-02-22,db1adbed3b2c7411c9247c80f41ab958f3b1b5eb,1,歌词,,bugFix: 修复Rect未考虑LiftAmount的问题
+250,2026-02-22,66c951660f41dc2f93275721cf99ab989217356a,1,歌词,,bugfix: 修复部分场景下无法正确绘制的问题
+251,2026-02-24,68e9b16d356560a85895690af0ce88a621b0283c,1,界面与平台,,bugfix: 修复无法在MePage单击切换页面的bug
+252,2026-02-24,ca757059bfc0fc8cedacb1513987577fada6f5fe,1,歌词,,bugfix: 尝试修复文字错误被裁切的bug
+253,2026-02-25,c01020a2d21a8f441d8482f0d266c57c8fbd9a74,1,界面与平台,,feat: 修改更新渠道内容
+254,2026-02-26,d7007ac04c9caabb3142cb7a5eda461ea11940ae,1,界面与平台,,bugfix: 修复GameBar Settings无法正确被读取的bug
+255,2026-02-26,51e99f3ea7d5556cb29ff34042bf4effbf82e087,1,歌词,,fix(ProgressBarRenderingLyricLine): fix padding
+256,2026-02-26,2c97e38ff881c2202764cb29f2b4e5b1c227e770,1,歌词,,fix: add right padding
+257,2026-02-26,d0c89201cde78b3384d86bf2b9d4835529326e03,1,歌词,,feat: 换行优化
+258,2026-02-27,3210a42a6f9abe92bc39667c02e107cce1c1f4f2,1,歌词,,fix: 修复丢失空格的问题
+259,2026-02-27,b5e821faa1c8feb82747c88958358086c2f339d8,1,歌词,,fix
+260,2026-02-27,f9a4b05ed2111a2eaaafef715757f28f594990b2,1,歌词,,fix(ProgressBarRenderingLyricLine) : 添加padding
+261,2026-02-27,f367ceb18f4f09558f1afaea778d8176b7a49e11,1,账号与数据,,[chores] 优化设置行为，优化缓存行为，默认启用歌曲缓存
+262,2026-02-27,239fdb42b8f9a90932371a67146301efb2081e19,1,账号与数据,,[BugFix] 清理缓存同时删除歌曲缓存
+263,2026-02-27,2c98fcbce826eff2ad4b7777420cbf8aa7b7d4c4,1,界面与平台,,bugfix: 优化主题处理机制
+264,2026-02-27,bcd99d1681d7c9a19b0a6cd21a7411e345947f9d,1,界面与平台,,bugfix: 修复手动设定时颜色不正确的bug
+265,2026-02-27,421a37d32ed90c67e2b4d1371f5e9f8596fedb85,1,工程与维护,,"chores: 代码清理，修复导致无法启动的bug, 更新Submodules"
+266,2026-02-27,5fd693f05575a8bce68ce63c540ac30c0fcc39ea,1,播放与切换,,bugfix: 修复部分场景下FadeManager崩溃的问题
+267,2026-02-28,6bc994d48aad466d7ebda9d3cd94cc8d995d63fd,1,账号与数据,U02/U10,bugfix: 修复过多次使用GetNowPlayingUrl的bug
+268,2026-02-28,d5039517ca2ddbb8dd4ef4d0e0a51d5f23d4568b,1,资源与性能,,bugfix: 尝试修复GameBar关闭时仍在触发事件的bug
+269,2026-02-28,a16871549d381cc0d12b7b398c236e051227f5ef,1,流水线,,Update dotnet-desktop.yml
+270,2026-02-28,55ab50895b73fe2856d229a1dce10319c382f5e2,1,流水线,,[ci-skip]Update dotnet-desktop.yml
+271,2026-02-28,93cea87ee3652e33c74e479b78e1314d4173cb96,1,工程与维护,,chores: 将开发版本和Actions Build包名区分开，移除ApiKey
+272,2026-02-28,9bd9f5c5e2d8b05d2fcd2c85ed135387142be4bd,1,账号与数据,,"chores: 修复二维码被裁切的bug, 修改显示名称"
+273,2026-02-28,8508a111e922030ab0a7a03c40db0d08c3566eaa,1,流水线,,[ci-skip] Update dotnet-desktop.yml
+274,2026-02-28,86f4b1ff6f948a9de625c9f24e4a7ee78850c87b,1,流水线,,Update dotnet-desktop.yml
+275,2026-02-28,458ea08182236c8ad546881daa6d837e7e28d886,1,流水线,,Update dotnet-desktop.yml
+276,2026-02-28,d0d5361bb38140c3ddc8e625d094457a8da7df04,2,合并,,Merge branch 'modern-hsv' of https://github.com/HyPlayer/HyPlayer into modern-hsv
+277,2026-02-28,99457266f72ff76950170a8f1eb5c3eabc4743e8,1,资源与性能,,修复部分场景下无法正确Unload ExpandedPlayer的 Bug
+278,2026-02-28,c1fcad8084c6273c66cca589b79d290bee46b09d,1,播放与切换,,chores: 优化FadeManager
+279,2026-03-02,b8da2728294473c62e1d539b96fb69e0bcbcc273,1,工程与维护,,Update README.md
+280,2026-03-03,64cbf34bbbd4c2e3aa3759f60d808eaf3c98f32c,1,播放与切换,,bugfix: 修复交叉淡化未启用时无法切歌的bug
+281,2026-03-02,527eab775593ce230ec58ed3e0f56055a208d14d,1,流水线,,[ci-skip] Delete .github/workflows/auto-sync.yml
+282,2026-03-02,17b24d201695ac9e6b04277c482f7c0d38418298,1,流水线,,Update dotnet-desktop.yml
+283,2026-03-02,4f05dba3fa687dd1aa781f45bd74c732079cc8e7,1,流水线,,Update dotnet-desktop.yml
+284,2026-03-02,1576caa55309ca28b701e4751e5249cb2f292e95,1,流水线,,Update dotnet-desktop.yml
+285,2026-03-03,3536c127d4ce972a04cb60f35a4684905c9cbc9b,2,合并,,Merge branch 'develop' of https://github.com/HyPlayer/HyPlayer into develop
+286,2026-03-03,8c68b4426a0a812e2403d55d4a5e5ad79162e3d8,1,播放与切换,,typo: 修正笔误
+287,2026-03-08,ce6471bed66c2afd1f73f34a49b3f47fc1819e86,1,本地与下载,,bugfix: 修复NCM文件无法正确打开的问题
+288,2026-03-08,e2d505dc7c1769ab207373bbbfcb6cd0956d776b,1,流水线,,Update CI.yml
+289,2026-03-08,482cf40ca1c6a4d696c55dae2f7723be35483db5,1,流水线,,Update CI.yml
+290,2026-03-08,1d01dc457dd717986498317cf74cb20876a76620,1,流水线,,Update CI.yml
+291,2026-03-10,6cb7ddc903717c68fee86fd43088e88057fae86b,1,界面与平台,,Update Isolation
+292,2026-03-11,f1920f57124392258fe7e2d232e38a6dd06ab21a,1,工程与维护,,[chores] 添加Canary Build CI脚本
+293,2026-03-11,ca0c2680f7b3c2330b390db5023ef2fa1784fcc8,1,流水线,,Rename Files
+294,2026-03-11,b91eaf6d9808a5db077cfdd1f4fda56efe5e851f,1,流水线,,[ci-skip] Update Canary Script
+295,2026-03-11,dde37a0264bcd9476c4cfb78d8beb0f04b94823d,1,流水线,,Update CI-Canary-Test.yml
+296,2026-03-11,8f0b306e0393c01187a232daab9681fc51f3c3ea,1,流水线,,[skip-ci] Update Script
+297,2026-03-11,e341160338fdfc7d409088235193b2adad22a456,1,流水线,,Update Canary.yml
+298,2026-03-11,e57e805dc8f08ee65502d9dae5f8b395be51a4fa,1,工程与维护,,[ci skip] Update Package Project File
+299,2026-03-11,76c143016ff212bc775cd66568c701f141e34b90,1,工程与维护,,chores: Disable Code Signing
+300,2026-03-11,c0bb3eba9239ac37332cc8d588cc4feee887ae8b,1,流水线,,Update Canary.yml
+301,2026-03-11,008f8467fc907bed618994ad9bb02b3d484a6e38,1,流水线,,Update Canary.yml
+302,2026-03-11,ccf5aaab3f8be96e3d70e9d4d261bfd289dee2ca,1,流水线,,Update Canary.yml
+303,2026-03-11,f0c702b73e0b61227eabf95915ed7d567d040cb0,1,流水线,,Update Canary.yml
+304,2026-03-11,80cc590983751552bc5ce316c7af3ad049ad7ef7,1,流水线,,Update Canary.yml
+305,2026-03-11,66c9abc3e193f22ca61b0db7fb88c0979ed237bf,1,流水线,,Update Canary.yml
+306,2026-03-11,0fb28046bc57a57b28e376396299a91df285e66d,1,流水线,,Update Canary.yml
+307,2026-03-11,334bc09e6e1c6d06a5cb1ebba444063e4b9d9a87,1,流水线,,Update Canary.yml
+308,2026-03-11,ff2a5d3121a5b3bd0a57ca06593dbc1197824c06,1,流水线,,Update Canary.yml
+309,2026-03-11,a27334266f888feb80c901ed99f1011acf824f14,1,流水线,,Update Canary.yml
+310,2026-03-12,d24d34b90c5dbfe1f8a195e592ec170e69037e30,1,流水线,,Support HyPlayer API
+311,2026-03-12,3745bf0aa3f2207a5a1b4d0d4ee7ed0249aa78fc,1,流水线,,Update Release Scripts
+312,2026-03-12,45b5d4d8bb03558777e204a4dd437ed722215b63,1,流水线,,Update Release Script
+313,2026-03-10,09c2bcf0aae06e488e7f899082a49b5d1d343d40,1,工程与维护,,chore(deps): update dependency microsoft.extensions.dependencyinjection to 10.0.4
+314,2026-03-12,d37c746c11c8bc9d0cf20119091e6d57fc2c5d4d,2,合并,,Merge pull request #684 from HyPlayer/renovate/dotnet-monorepo
+315,2026-03-12,a447c82c6e7d0f7ea303acd60253fd364892db44,1,工程与维护,,Update dependency Microsoft.Extensions.DependencyInjection to 10.0.5
+316,2026-03-13,9f4a4e89baeffb2d8d72c36bd1209e2132b1f074,1,播放与切换,,chores: 优化预加载功能
+317,2026-03-16,ec457f2435da553f04f40fc652d1d2902e853e92,1,播放与切换,,chores: 更新HyPlayList，更新CI脚本
+318,2026-03-16,af4f4d4667b7a4fa7a2796ce217afaf202d27baa,1,流水线,,chores: Fix CI Script Typo
+319,2026-03-24,409c89c3b9318e9658f1dd0132285d910f593d8e,1,架构与模型,,chores: 添加AlbumPageViewModel
+320,2026-03-25,e10bd82f2bced1e7a9fc19d843f42856cc8b78a8,1,工程与维护,,chore(deps): update dependency communitytoolkit.mvvm to 8.4.2
+321,2026-03-28,49ef4dde785459a3640cf5af2802ceaab20cafe7,2,合并,,Merge pull request #686 from HyPlayer/renovate/communitytoolkit.mvvm-8.x
+322,2026-03-28,6d58cec754eec13464cd91ac44b22fb4a54082a2,1,流水线,,Update CI.yml
+323,2026-04-17,dba870212f26b0dc83fa716d519a492cfd446f83,1,架构与模型,,refact: Init Refact
+324,2026-04-18,fd4ead913d8147bb93f7e26beeedf155857e187e,1,架构与模型,,refact: remove Common.cs
+325,2026-04-30,42364988692bd2141790bf9211fb6e080928f1a9,1,工程与维护,,Feat
+326,2026-05-07,edb606c785781f36b166343dbb1ed580b007b3a6,1,工程与维护,,bugFix: 修复无法启动的问题
+327,2026-05-07,21ac1146e0702652719307501a643d53d1d1fdd8,1,播放与切换,,chores: 恢复部分切歌逻辑
+328,2026-05-08,ec479ab1900659259d5b75d00ccd66252212b454,1,歌词,,fix: 修复无法显示歌词的问题
+329,2026-05-08,620fdbe4c96bea6a92397e2d6dd4ad9bff2541c3,1,播放与切换,,fix: Change Song automatically without refresh UI
+330,2026-05-08,038547d6a85e70b04dc621eac51816439d0a87ff,1,播放与切换,,chore: 优化切歌体验
+331,2026-05-08,4ccb526d3f012aeae68f2b9773fcb0ea3cd1176f,1,架构与模型,,refact: Fix anti-pattern of notification
+332,2026-05-08,2ab58a06aa0dd8549a53a44f6936dc356e5559be,1,队列与恢复,,fix: fix history management
+333,2026-05-08,8ba0f31344068462db5b779985bf988082055193,1,流水线,,chore: allow dispatch
+334,2026-05-03,701539cbfd3aceb48b2de1626c9b26ccd18a7b5c,1,工程与维护,,[Chores] Update Impressionist
+335,2026-05-08,1e79817939d07b0e8153081a9791d8cdd1978acc,2,合并,,Merge remote-tracking branch 'origin/develop' into refact/common
+336,2026-05-08,9bfc8fc131149b8e65f8dec177fae02cf51bb180,2,合并,,Merge pull request #692 from HyPlayer/refact/common
+337,2026-05-09,fc65927769811c49bf03cdd04a0f186bbba43e63,1,播放与切换,,fix: 修复交叉淡化问题
+338,2026-05-09,d2e3bbde5c40d02624b42d0230b9849629ad9ecb,1,队列与恢复,,chores: 修复切换歌单时预期外暂停的行为
+339,2026-05-09,76b57fc6d08b2b967247c448e39768599249e09e,1,界面与平台,,bugfix: 修复弹窗弹出过快的bug
+340,2026-05-09,79e96eeb060e174f32c02445dae100a3a291c07e,1,界面与平台,,bugFix: 修复ExpandedPlayer按钮无法点击的问题
+341,2026-05-09,4baafb1e20578ec1d89e5f766433be478d887089,1,播放与切换,,fix: 修复交叉淡化问题
+342,2026-05-09,892fbf36bcea802849435c36296b800d6dd42d0f,1,架构与模型,,refact: simplify playback and UI services
+343,2026-05-09,f080613033e787835b35cc3c7164356f72d57090,2,合并,,Merge remote-tracking branch 'origin/develop' into refact/common
+344,2026-05-09,b11cf1413d67fdbacb961a0ae741e8b15497af51,2,合并,,Merge branch 'refact/common' of https://github.com/HyPlayer/HyPlayer into develop
+345,2026-05-09,3f6038d51ec88261b9ac86069f1f3cdaef85252a,1,界面与平台,,bugfix: 修复专辑页面无法点击的问题
+346,2026-05-09,85ccb0521e83fabecc35eac0222737b1e73431d5,1,界面与平台,,chores: 优化ExpandedPlayer逻辑
+347,2026-05-10,eb94d8b1315c85d2bc458df4f29575158234e88f,1,界面与平台,,bugfix: 修复当窗口最小化时，ArgumentNull的问题
+348,2026-05-10,92311343de4c2bdea70feb417efa987ac2ead760,1,队列与恢复,U07,chores: 移除旧随机，修正随机列表不一致的问题，移除部分旧代码
+349,2026-05-11,8e7e8f68aaec2eb3683315790ad7d5633962528b,1,播放与切换,U10,bugfix: 修复无法正常显示歌曲音质的bug
+350,2026-05-11,c1219525cfb22e09b36a4a4598f01a2cd6b2f7e6,1,资源与性能,,chore: 优化潜在的内存泄漏问题
+351,2026-05-11,fa660fbdc6c5810582554334ebc8b69a6d9316fc,1,工程与维护,,chores: Update Dependencies
+352,2026-05-11,e127e2b60ea6efec390643b578ad7f288343159a,1,界面与平台,,chores: 修正设置更新不显示的问题
+353,2026-05-13,b2f6d84ae79519ff77fc23e5a4b3b2ea63983f2e,1,本地与下载,,bugfix: 初步修复本地歌曲封面无法正确加载的问题
+354,2026-05-13,d9f57669705fd1737ebfb55239869a179e3acd3f,1,工程与维护,,Update Dependencies
+355,2026-05-13,a3542f897d3db5a6dfe7878cc92506f679d9c5ed,1,歌词,,bugfix: 修复无法正确读取AMLL TTML DB的问题
+356,2026-05-13,d2f162eb6356e4222dc2469287f121e3b328f1f9,1,播放与切换,,bugfix: 修复SMTC未实现的问题
+357,2026-05-13,2b4f111cf45377ef6cef9a0cb65ed982242c15d0,1,工程与维护,,Update README with SignPath and Jetbrains details
+358,2026-05-13,3759b2c0176f617d550b333dcb3f29024a23ec18,1,流水线,,Update signing-policy-slug
+359,2026-05-13,eaa0449b1212beeb450c7cf5acf6c18dfe74e20b,1,界面与平台,,初步优化界面调整方式
+360,2026-05-13,29a9a43326f8a37c33945eaaf9e6a14bb8d2350c,1,界面与平台,,chores: 优化ExpandedPlayer页面布局
+361,2026-05-13,f0b8281ee17b1fed7f9f9bc29e56d471f2cbb345,1,资源与性能,,bugfix: 修复潜在的内存泄露问题
+362,2026-05-13,c5cf0bee2c5ebc376c65db4d31b9c2928b23a461,1,资源与性能,,chore: 修复控件中潜在的内存泄漏问题
+363,2026-05-13,5dabd8f7523e536ff73d463e175dab3c37aee871,1,流水线,,chores: 加入测试版本签名编译
+364,2026-05-14,1d918e50452f15ad1d55ee1c4b2cc7294e0e89b3,1,播放与切换,,"bugfix: 恢复音量平衡, 优化布局"
+365,2026-05-14,42040650bd8172c6ff2b466f452d71902be1f8c0,1,本地与下载,,bugfix: 尝试修复无法读取NCM的bug
+366,2026-05-14,1f4680d90d551171d6e25a8e0b737c6713cecdd5,1,本地与下载,,bugfix: 修复NCM封面读取
+367,2026-05-14,e31daf230b97652531b492232a9a683ee1642358,2,合并,,Merge pull request #697 from HyPlayer/refact/common
+368,2026-05-14,be596748ad59b380213c2a8fb71db3ff1b140dd2,1,流水线,,Update CI-Signed.yml
+369,2026-05-14,27edae9f2ecc064ccc6387990763908aaf153bd3,2,合并,,Merge branch 'develop' of https://github.com/HyPlayer/HyPlayer into refact/common
+370,2026-05-14,8963800283e831911c081179bf358423a86cfe34,1,界面与平台,,chores: 修正AutoScrollView未播放的问题
+371,2026-05-14,20b661c8a30427e2d105f0adefb2d760991323b4,1,扩展服务,,bugfix: 修复分享链接无法打开的问题
+372,2026-05-14,d2f5ac7f6e7a71736888409a1632859e1aa42cb5,1,工程与维护,,chore(deps): update impressionist digest to 5d65703
+373,2026-05-14,9fdb3e69ebd78d173cd6c891ad84c455312e96c8,2,合并,,Merge pull request #690 from HyPlayer/renovate/impressionist-digest
+374,2026-05-14,5ebb3fd30beff214a681fb4fceae815de5519fdd,1,队列与恢复,,bugfix: 修复Progressive Loading的问题
+375,2026-05-14,05f69b99f7817b2c7d9d136d2bd6269f233085b2,1,界面与平台,,bugfix: 还原NavigationView更改
+376,2026-05-14,777e663477aa9eba7fdd4a14066f4b9dca9abc81,1,播放与切换,,bugfix: 修复未传递Duration的问题
+377,2026-05-14,d13a878f5557075c9ed5e7ba4cea710b40eb8464,1,歌词,,"chores: 修正HomePage OnNavigatedTo错误拼写的问题, 清理部分代码"
+378,2026-05-14,268cd2c38d6997556b91e75c02676bc455e22675,1,播放与切换,,chores: 默认输出高清专辑封面到SMTC
+379,2026-05-15,898b335ea6a23f7489b596a78aa0fdefe00f1c5d,1,界面与平台,,chores: 移除部分自定义功能
+380,2026-05-15,98e4bef09217f1de413d6c719e6af7f3c94ace95,1,歌词,,bugfix: WidgetPage修复无法正确聚焦最后一行的Bug
+381,2026-05-15,b7387797a5d1cec7c432975a41636d45c37156f5,1,架构与模型,,chores: 优化代码风格
+382,2026-05-15,7446e771a5a85a1284eb8a60673068040024a70e,1,界面与平台,,chores: 移除部分不推荐的选项目及过时的选项
+383,2026-05-15,7b8f620eea0d061a9ab401c59e926335c385a316,1,界面与平台,,chores: 移除部分UI自定义选项
+384,2026-05-15,5130c05b29791881a69ef4e7cc61015dc32c73be,1,歌词,,chores: 默认启用逐字歌词
+385,2026-05-15,328100a4399cfff43013c9e51760570428080b5f,1,账号与数据,,bugfix: 修复启动时歌曲未加载至喜欢列表的Bug
+386,2026-05-16,2f9268e4e56f0d8b009151c01b89e8d020528c92,1,界面与平台,,"chores: 修改PlayBar部分实现, 恢复磁贴"
+387,2026-05-16,fda58986c310448c813f2d57aefde65443f3ae2a,1,歌词,,bugfix: 修复WidgetPage无法正确显示歌词的问题
+388,2026-05-17,0383663dd3e4e729e3798c2e4b9310526a4bb13a,1,工程与维护,,chores: Update Dependencies
+389,2026-05-17,b203d3ccd60bdfe6a84f97c0d3c93033c7b15db5,1,界面与平台,,chores: 优化取色方案
+390,2026-05-17,80dccceca6dff052ea9526c33c59f187e1824869,1,歌词,,fix: 修复逐字不换行时第一个字符被吞的问题 fix #698
+391,2026-05-17,d5bfcc4387ad3b4e42a137d305920a153f5547f4,2,合并,,Merge branch 'develop' of https://github.com/HyPlayer/HyPlayer into feat/newcolor
+392,2026-05-17,00076055ab8a0b2fbf189e647cc38cb50577432d,1,扩展服务,,bugfixes: 修复多个Bug
+393,2026-05-17,8053bfc68eed42bd78e0a628135b5192eb307244,1,架构与模型,,chores: 优化代码结构
+394,2026-05-18,1f7a456fbae1b19160dd74f0817a6fd0445ba970,1,架构与模型,,"refactor: typed navigation + NativeAOT-safe MVVM sidebar 移除 resourceId 驱动的导航系统，改为 AppRoute/MusicResource/CommentTarget 强类型 模型 + ViewModel 驱动的 NavigationView，NativeAOT 安全。 新增： - AppRoute（abstract sealed record）：15 个导航路由子类 - MusicResource（abstract record）：5 个可播放资源 + ToPlaybackSourceKey() - CommentTarget（record）：6 种评论资源类型 - IAppNavigator / AppNavigator：统一导航/播放/反查入口，switch 表达式穷举 - NavigationNode（ObservableObject）：菜单项数据模型 - NavigationNodeTemplateSelector：Header / Separator / Item 模板选择器 - NotificationShellViewModel 完整重写：构建全部菜单项 + SelectedItem 双向绑定 - AppNavigationAction 枚举：非导航动作（创建歌单/私人FM/心动模式） - NavigationNode.cs / NavigationNodeTemplateSelector.cs 移除： - IResourceRouter / ResourceRouter（字符串前缀路由） - PageToNavigationViewIndicatorConverter（反射 select 项） - AppNavigationRegistry / PageRoute / PageRegistry（反射 navItemName 映射） - NavItemBlank 及其 OnChangePlayItem / RefreshNavItemCover 代码路径 - FooterItems / FooterMenuItemsSource（Me/Settings 移至 MenuItems 末尾 + PaneFooter 垫高避免 PlayBar 遮挡） - ""发现音乐"" 死菜单项 修复： - 模板 Visibility=""{x:Bind IsVisible, Mode=OneWay}""（x:Bind DataTemplate 默认 OneTime） - ItemInvoked try-catch（防止导航异常崩溃） - LikedSongs when guard → if/else（无歌单时不静默失败） - InferRoute 移入 AppNavigator（正向反向映射统一源）+ 补全 AlbumPage/ArtistPage/MVPage/RadioPage - AppRoute.Me 使用无参构造（修复选中态匹配） - NavigationNode 5 属性改普通 { get; set; }（减来源生成器开销） - PlaySongAsync 从 NavigateAsync 拆出独立方法 - 删未使用 imports（System.Linq / Windows.UI.Xaml.Media） 迁移到强类型调用： - SimpleListItem.ResourceId → Route + PlayResource - SimpleLinerList / Search / Me / ExpandedPlayer / FavoriteViewModel - SongListViewModel / AlbumPageViewModel 播放全部/评论跳转 → MusicResource/CommentTarget - HomePage / RadioPage / PlaylistItem 播放 → IAppNavigator.PlayAsync - SongsList / GroupedSongsListViewModel / PlayBar / MVPage 评论跳转 → CommentTarget"
+395,2026-05-18,79123b916817bb89eec5a3ba41ad585e64644dcf,1,界面与平台,,chores: 优化NavigationView
+396,2026-05-19,74132ce9379cf1bb1e3d7c648e6edebfe60d94e4,1,架构与模型,,chores:优化文件夹结构  重构BasePage
+397,2026-05-19,dce198f019acacbe9d8b9afefd64bc5226eb7ec7,1,本地与下载,,bugfix: 修正TagLib 问题
+398,2026-05-20,520519662f5e98b9755061177c00a023288d24da,1,架构与模型,,chores: 重构PlayBar/ExpandedPlayer
+399,2026-05-20,73ee510fd6aed2e56b426128557881f591794962,1,架构与模型,,chores: 调整文件夹结构
+400,2026-05-20,2d3095021ad70cfef0bf0945dd6f7ea9a9d80690,1,架构与模型,,chores: 统一命名空间
+401,2026-05-20,63f150172aafa957b2b05d0e025925bf9b850d08,1,架构与模型,,优化事件调用
+402,2026-05-20,6139a43fcfd8c62fcfbcb3928e6de52b5e12bcc0,1,架构与模型,,chores: 移除Messenger
+403,2026-05-20,8b47b9783f911f42bd1bf20d6f4f74358ac4bc7d,1,架构与模型,,chores: 调整PlayBar和ExpandedPlayer以适应Messenger移除后的架构
+404,2026-05-20,7bd2bf0e2259938899a61e8e56902f923c51004f,1,界面与平台,,chores: 尝试修复在多次IsBright多次COMException情况下程序崩溃的问题
+405,2026-05-20,d4a7a8abdd5c664b6f64cba0913a052cf88ee4e1,1,队列与恢复,,chores: 修复无法打开历史页面的bug
+406,2026-05-20,37a54a984efae717c744645f61b8cb68cb55e5e4,1,界面与平台,,chores: 修正无法正确在内存泄露页面测试ExpandedPlayer的错误
+407,2026-05-21,f2122099379c718f7323485bedb35e8b886fa489,1,队列与恢复,,chores: 修复无感歌单切换的问题
+408,2026-05-21,f7d0227219a46ed0cfaccfb220aca07a99ee147b,1,工程与维护,,chores: Update Dependencies
+409,2026-05-21,264b564d696eee77c45447b4994baacb3c9c13bd,1,播放与切换,,chores: 修正无缝切换逻辑
+410,2026-05-22,2db4ed709c6cd4b5881a92b152536034dd4f54c0,1,界面与平台,,chores: 优化取色方案
+411,2026-05-22,5a8e46ad7657e4981501da0eecb064f90ec200bc,1,界面与平台,,chores: 更新磁贴，将封面与标题分开，更新Impressionist
+412,2026-05-23,d3a6517e7d4fc078267f939ecd3ed9ed8c56ba50,1,架构与模型,,refactor: replace low-risk netease api calls with provider interfaces
+413,2026-05-23,1430fecbf734e95ebce462cc2f89c6f06bb14f14,1,架构与模型,背景,feat: register playcore foundation in hyplayer
+414,2026-05-23,9f950c64311ee26d07bbd7439248527b16bb20ca,1,播放与切换,,feat: add playcore chopin audio adapter
+415,2026-05-23,3699e4125417fc7de0ef2a6d71352dc1a4f161d2,1,队列与恢复,背景,feat: mirror legacy playlist into playcore
+416,2026-05-23,e40ef08c8e360d9fbda8e464dacd6f2f9843c296,1,播放与切换,,feat: dispatch playcore notifications
+417,2026-05-23,5d5c7265438805994260ab9bac731c89ff2a4994,1,队列与恢复,,feat: sync playcore shadow pointer
+418,2026-05-23,a9e9061eb8e8b891d7ef8bd1b997718d1fe1c9aa,1,本地与下载,U04,fix: map local items to local provider identities
+419,2026-05-23,839e086f29e32ab248befe67bdbfa7b8a70f3f10,1,架构与模型,,feat: bridge playcore resources to legacy media sources
+420,2026-05-23,07587d3aa68cb949bf1ca129e6a6a214bd27784f,1,本地与下载,,refactor: use playcore local resources directly
+421,2026-05-23,11e2d72e6fb2f37f89663ad3010aa5726cd8cde4,1,播放与切换,,refactor: route playback control through playcore
+422,2026-05-23,c02dece8f84d52f0f57e8be3ac9ee4d5fe2f5382,1,队列与恢复,,refactor: make playlist sync target playcore
+423,2026-05-23,24aa3d8dc3f4db012f520860572dd72e238032a3,1,架构与模型,,refactor: remove legacy media source providers
+424,2026-05-23,84ca7bbef30cd00293c539565e107776af1815fc,1,队列与恢复,,refactor: route queue sources through provider interfaces
+425,2026-05-23,77c212d644e5cd5f8c6d3f9504344a490456c723,1,扩展服务,U17,refactor: use provider interfaces for fm search and lyrics
+426,2026-05-23,d72b066ff58f310832f654cc41a85dfaa28c4eb8,1,扩展服务,,refactor: route comment actions through provider
+427,2026-05-23,2691897d8c8b7824d4b56fc5657350d73e436d1a,1,账号与数据,,refactor: load navigation playlists through provider
+428,2026-05-23,60fa090f68440e77ee6e8417721289c53bed1631,1,队列与恢复,,refactor: load history songs through provider
+429,2026-05-23,bee92bad1a9adbc38a767b7a59e6a9eb6dd2195a,1,本地与下载,,refactor: download via lyric and resource providers
+430,2026-05-23,6e7abf919d77bcaee8ecbe53b597c0e22aa963e5,1,账号与数据,U01,refactor: route auth operations through provider
+431,2026-05-23,afdeae6a950dd7790aa9a192d691f1446b611e96,1,扩展服务,,refactor: route intelligence play through provider
+432,2026-05-23,0ae83d4d9dd8885db37dbf1abe24c41391fc0050,1,扩展服务,,refactor: route listen together through provider
+433,2026-05-23,9a9cf69bcd5706f5a9df9c400e32c7107a9418c0,1,扩展服务,,refactor: route cloud upload through provider
+434,2026-05-23,9331f345ebb4365d64276aa72e08273596f3b896,1,扩展服务,,refactor: route video playback through provider
+435,2026-05-23,eeb1f3a31c66498b1b1abfbdd7953e1b6d637fbf,1,扩展服务,,refactor: load cloud library through provider
+436,2026-05-23,dd3f1301a9a315bec8ad3fbee6d9717f1c4d4b58,1,扩展服务,,refactor: manage home playlists through provider
+437,2026-05-23,545aea4ba8d78f7bc74066abfd3b02f744f86054,1,队列与恢复,,refactor: load listening history through provider
+438,2026-05-23,5f6025dac0411164d18897a02f2e1a9886a06879,1,账号与数据,,refactor: load favorites through provider
+439,2026-05-23,bc82c0e6e3286c2bacd85d12af21f17e5ab82925,1,账号与数据,,refactor: load user page through provider
+440,2026-05-23,5ef050b0d7179caa41d66f8a1d3607825a3780d8,1,架构与模型,,refactor: use container model for provider data
+441,2026-05-24,7343120325d3a3aac7d78e4948221873ac1bdea5,1,架构与模型,,refactor: use concrete containers for item actions
+442,2026-05-24,487c7c4e4fb769d18ccaab7dcd09c8445e3ae396,1,扩展服务,,refactor: load home recommendations through containers
+443,2026-05-24,5609c5630c1f0bfe0cfb851ab95867b7305c60a4,1,架构与模型,,refactor: migrate feature pages to provider containers
+444,2026-05-24,2f93d8b452174c958b8a6cea17e67d3809315242,1,扩展服务,,refactor: route radio and comments through providers
+445,2026-05-24,3796f6b63cad09d851fcb45a770f7f5ba6f8188d,1,扩展服务,,refactor: route personal fm trash through container
+446,2026-05-24,89fdee054227cf727703da304f90823eee8f1ade,1,账号与数据,,refactor: move netease configuration behind provider
+447,2026-05-24,b6677e7c4cb06c76f6170defcd8cf58b146412e5,1,账号与数据,,refactor: consume user library containers
+448,2026-05-24,b1a08be77506359d4dc2fe81e27ee8f3d2daacbb,1,扩展服务,,refactor: use context recommendation container
+449,2026-05-24,74fd708c8ddc5bcf7944c48f096451a45c5a4f8c,1,扩展服务,,refactor: use recommendation containers directly
+450,2026-05-24,6f6eb8f5c6fc86071fec6bde66ae8efc3bc236f0,1,架构与模型,,refactor: use item action helpers
+451,2026-05-24,adbeffba5f9b2ebd4004166fb8739fb77df5618f,1,架构与模型,,refactor: remove netease handler bootstrap from app
+452,2026-05-24,db1b8358f152706c339bc8a6d3d926cca7aef929,1,队列与恢复,,feat: add provider item playlist overloads
+453,2026-05-24,f74b0aa45959243f4a85db89bd40518369575852,1,架构与模型,,refactor: map provider songs without play item roundtrip
+454,2026-05-24,42bf9206318ff1b977586781bba7d9dca5f9434b,1,扩展服务,,refactor: play recommendations through provider songs
+455,2026-05-24,7deff1d5804fb5f37389f9090088abce975df40f,1,扩展服务,,refactor: load fm strategy items as provider songs
+456,2026-05-24,190624d45a77754886c8bff555b166c684b45600,1,队列与恢复,,refactor: track provider songs in playlist service
+457,2026-05-24,6fbfe92b32555fdf0c26e5023099b9dfacf71b2c,1,队列与恢复,,refactor: sync playcore playlist from provider items
+458,2026-05-24,dade935e4ac2387479f12e4ab564fc6d0e885f21,1,歌词,,refactor: load lyrics with provider song state
+459,2026-05-24,fea4d113d77e23a8803fd902d09de8930948440b,1,架构与模型,,refactor: expose provider song in playback viewmodels
+460,2026-05-24,1d6ddde1a1b69ba2c520d2e5ccbe380cc5823a19,1,架构与模型,,refactor: use provider metadata in playback surfaces
+461,2026-05-24,835a84778edb617e8025509ef377aabdf4ea5b7a,1,本地与下载,,refactor: map downloads to provider songs directly
+462,2026-05-24,13d10d1db33724df8f979e540a76a11f5909be1a,1,队列与恢复,,refactor: expose provider playlist snapshots
+463,2026-05-25,ff6ac465b71d169b676ba263d2c5b130148b44fa,1,架构与模型,,refactor: avoid play item conversion in provider pages
+464,2026-05-25,0739971e4d424f4b0a9542df9bec4c0b738a8c4e,1,队列与恢复,,refactor: add positional provider queue snapshot
+465,2026-05-25,00d709c4cf23f9951fb9867b6daecfe5b219d5d0,1,播放与切换,,refactor: add provider playback control command
+466,2026-05-25,f57a6b47bfbdde4b601b5fa907945fb2dc4d8c40,1,队列与恢复,,refactor: make play strategies provider queue aware
+467,2026-05-25,db2bbca692d7aee83013cbeeaf7aa2a29d68ea43,1,播放与切换,,refactor: add provider transition callbacks
+468,2026-05-25,f0a3725c4c8383e0ab8f0d746832addc29ac99c9,1,架构与模型,,refactor: project provider song in playback state
+469,2026-05-25,10825ff01c8b3b116804143878c1491b70389ad0,1,架构与模型,,refactor: consume provider song from playback state
+470,2026-05-25,9573f8798559feb9cc208f7ef8070a8ab5207dc7,1,扩展服务,,refactor: load personal fm through provider items
+471,2026-05-25,ae2474754cebf93ed94704c5dcd86bd34ae011b3,1,扩展服务,,refactor: keep heart mode tags in playlist projection
+472,2026-05-25,d8619416e538b9f6eb95e4a625ccec50354537c9,1,架构与模型,,refactor: use provider metadata in widget playback surfaces
+473,2026-05-25,c31bcd4476377caffd9d6cee3ad8c6c6a0baa3f3,1,架构与模型,,refactor: prefer provider state in playback control
+474,2026-05-25,377fd2a0b05248902fd8a7c4c35a17270a70c6a2,1,播放与切换,,refactor: pass provider song to playback notifications
+475,2026-05-25,fb1b0ba121f92c949087c285112c1092a3539bea,1,架构与模型,,refactor: use provider state in compact player
+476,2026-05-25,0b5055af4b9cf9a5e8f45ebfc65d9d1024247e89,1,扩展服务,,refactor: use provider song ids for listen together
+477,2026-05-25,8586fca8a476390ca3e008bee9152d9022d06271,1,扩展服务,,refactor: seed intelligence mode from provider state
+478,2026-05-25,5bcd6fc854cd869b62d6d0244ce7dfee058fd7cb,1,账号与数据,U18,refactor: like current provider song directly
+479,2026-05-25,420e534f1bdbcb5c64121ed53d2a16c5110edf43,1,队列与恢复,,refactor: compare queue switch against provider song
+480,2026-05-25,c6a100fdb23c6c8c99600f590d233aec73c9489d,1,架构与模型,,refactor: use provider song in play bar actions
+481,2026-05-25,8ab9695a6c22d4074d699f18847d2fef9067f921,1,架构与模型,,refactor: use provider song in expanded player actions
+482,2026-05-25,10d7aedb02d67d6daa65d4a4ec820d6c18bbdd2c,1,队列与恢复,,refactor: centralize provider queue projection
+483,2026-05-25,561279dd04f417794c6629547cee0ccb4889a263,1,歌词,,refactor: load current lyrics through provider songs
+484,2026-05-25,5d51560bfdf52e0b9c4dbd2f77bdf83abc008901,1,本地与下载,,refactor: preserve provider songs for downloads
+485,2026-05-25,f733f38f6cc16df70aa5e427682e8458f388e5f9,1,本地与下载,,refactor: download album songs from provider models
+486,2026-05-25,c3ab373accd8fe78795869983c1e1a6f14027a10,1,播放与切换,,refactor: tighten provider playback fallbacks
+487,2026-05-25,b27f96fb15ca31d3f796807033debed809da5c19,1,本地与下载,,refactor: write download metadata from provider songs
+488,2026-05-25,bab8264aee532a114d67ff0cf24addf9b51728b4,1,架构与模型,,refactor: collapse playlist song conversion surface
+489,2026-05-25,73c4be6885583cf6626ef966079b2bd0d3a7652f,1,架构与模型,,refactor: remove legacy ncsong play item mapper
+490,2026-05-25,9487b99a45a700b63622be06e1f100ab47c4b3b1,1,队列与恢复,,fix: clear provider playback state with playlist
+491,2026-05-25,2809b02af2d85e27e60fffd22533480082b7e9b3,1,本地与下载,,refactor: download play bar provider song directly
+492,2026-05-25,609f95cc9f2829c142125df4a96c46dc1e4f0792,1,队列与恢复,,refactor: keep queue sources provider native
+493,2026-05-25,7b079afdbfeec32b36810016a97c9d8e401f3c58,1,队列与恢复,,refactor: use provider identity for shuffle match
+494,2026-05-25,76d7f01a10fe9a878f88aaf06efc7914a3585175,1,队列与恢复,,docs: generalize queue source description
+495,2026-05-25,c411fb0dcdaca1b8187399c4992968f5bdfd7024,1,本地与下载,,refactor: initialize provider downloads directly
+496,2026-05-25,24bace8120c03129e19c54d01baf00d848189418,1,本地与下载,,refactor: remove legacy song from downloads
+497,2026-05-25,cccee80630b56fa862c1ad644b39fe53bc94c985,1,本地与下载,,refactor: download current provider item directly
+498,2026-05-25,026f50ccf2410400edd54fd25ad5dfd49e01c96a,1,扩展服务,,refactor: use provider daily recommend bulk actions
+499,2026-05-25,afe9fbd9110f9eb428b51458e226b07cfd2a21ae,1,架构与模型,,refactor: keep provider song on list projections
+500,2026-05-25,b77494d4b96a0048e8ce9a28a957f3ac6ae4858a,1,队列与恢复,,refactor: build filtered queues from provider songs
+501,2026-05-26,b227647a03315ff37ef572a34c20bbdc00a85ea7,1,架构与模型,,refactor: reuse provider songs from legacy projections
+502,2026-05-26,a1bafb9c3e9cb65b390af8b033dba20c37f83dd9,1,架构与模型,,refactor: centralize provider song projections
+503,2026-05-26,4339cab776dfec0b9be60b8a7f80d8a849e117f9,1,队列与恢复,,refactor: avoid synthesized provider queue entries
+504,2026-05-26,306a3ded126747814769541788a9ea0281b35f20,1,架构与模型,,refactor: name legacy song UI projections
+505,2026-05-26,e2f8bb11f0e2fd83acf25e36708608a9833910ab,1,架构与模型,,refactor: trim legacy playback fallbacks
+506,2026-05-26,22869b65dd1b4490cb3478113e09a81aad83b9ba,1,架构与模型,,refactor: prune dead legacy playback surface
+507,2026-05-26,61ac7ae951682b1eab4f121ca0884ad77f4a2fc5,1,架构与模型,,refactor: prefer provider metadata in playback UI
+508,2026-05-26,4876e73e7ac025878481a55656d3afcee0e6efa1,1,本地与下载,,docs: clarify local playback boundaries
+509,2026-05-26,92d9e9c91484d52333bee9b872d196eadf07ecd6,1,架构与模型,,refactor: centralize provider playback state mirror
+510,2026-05-26,68746a14510f32b2ba605f1a8e8c80ddefd16b20,1,架构与模型,,refactor: prefer provider songs in list actions
+511,2026-05-26,e862b8470c89a3e8882749657228fcd7b13719a8,1,架构与模型,,refactor: add provider-backed song row model
+512,2026-05-26,5f33dadcbd46cfe0789f38586bbe3440871d20db,1,架构与模型,,refactor: use song row model on home cards
+513,2026-05-26,87e43c0dd578f24af26c25a7cfd5008d21b97046,1,架构与模型,,refactor: use song row model for grouped songs
+514,2026-05-26,0a3f717747472aade24a3d1017905ee863f11750,1,架构与模型,,refactor: support provider song rows in songs list
+515,2026-05-26,7285dd8020c598b68e664f238da63d587efb1759,1,架构与模型,,refactor: use song row model for cloud and artist lists
+516,2026-05-26,9a51e57a97a3d6aa55b8be20eb1031205602789d,1,架构与模型,,refactor: use song row model for radio and search lists
+517,2026-05-26,eea2080f1fc469de68b630fcf1eedb026df2d83a,1,架构与模型,,refactor: use song row model for playlist lists
+518,2026-05-26,c9a23a9d56383d59ab866e896bb520742bf93aa0,1,架构与模型,,refactor: remove play item compatibility adapter
+519,2026-05-26,b270df57731143fa309766820e91b0f031d6d492,1,架构与模型,,refactor: separate play item type enum
+520,2026-05-26,8626d0ceaad4d5607b6f37b8055623b980b4cbd1,1,播放与切换,,refactor: update playback notifications from provider songs
+521,2026-05-26,c43f9ae280ea562b0be7dbd7deb0a854b963251a,1,界面与平台,,refactor: update tiles from provider songs
+522,2026-05-26,874fac8f8c1311d4487f7feade53fefc4928e844,1,架构与模型,,refactor: expose provider song in track change args
+523,2026-05-26,5f829ab621e9013500423a5819fbe5947c81efbf,1,歌词,,refactor: trim legacy lyric interface overload
+524,2026-05-26,0100d2fba70da662680a6a8cebc7f0411df4dfca,1,播放与切换,,refactor: remove legacy playback control load shim
+525,2026-05-26,cb694f4ecadc91212eb6a870983211f6d7441b10,1,队列与恢复,,refactor: restore playlist position by index
+526,2026-05-26,ed867f678233a420b060be0f3fc1fb6ea81a314b,1,队列与恢复,,refactor: move playlist entries by provider or index
+527,2026-05-26,1deb469b0eb945114350abf3402d61523f29687f,1,队列与恢复,,refactor: return playlist append indexes
+528,2026-05-26,2c7ecd9be6078471418763a277679ae9dc1d0cca,1,队列与恢复,,refactor: make legacy song append fire and forget
+529,2026-05-26,64441db9b2c0da50c01c957feae7c46659467784,1,队列与恢复,,refactor: remove legacy item from play strategy context
+530,2026-05-26,aa77f16c6e08473449868e0949d5e9b3e19e5feb,1,队列与恢复,,refactor: expose playlist queue count
+531,2026-05-26,bbb93f55c105dc5bea1ad209f938cd7601568430,1,队列与恢复,,refactor: use provider queue for song lookup
+532,2026-05-26,978faded3dde01878a9be7f32f105f69913badcd,1,队列与恢复,,refactor: centralize legacy playlist item index lookup
+533,2026-05-26,9c19a515b99fde3749bf4072878d369df3b82a20,1,架构与模型,,refactor: use playback state for expanded player load
+534,2026-05-26,c4fa7f6ebac35f903414694290953ea3c7d05d2f,1,队列与恢复,,refactor: isolate legacy playlist snapshot access
+535,2026-05-26,03e5ff1df4d06208dc012744ed1603e80730d366,1,队列与恢复,,refactor: remove legacy items from playlist interface
+536,2026-05-26,2b64b76f75ee141c00b6d48b3e64a9dbed774ee7,1,队列与恢复,,refactor: remove legacy now playing from playlist interface
+537,2026-05-26,337db9e284a1e9c77ffeaa73aae89de3f844bff0,1,本地与下载,,refactor: name local playlist append boundary
+538,2026-05-26,ab5a9a801da3be85739a9b896028782eff781e08,1,本地与下载,,refactor: name local playlist item append boundary
+539,2026-05-26,3830913b2bc22123889690272914696459c3ba22,1,本地与下载,,refactor: move local file loading out of playlist facade
+540,2026-05-26,2ada1ad255686cc82f6f930e7d69b1c8c2ede14f,1,本地与下载,,refactor: remove unused storage append facade
+541,2026-05-26,34d0f5750e54fb23ab69f7240f50beda91d18518,1,本地与下载,,refactor: move local file picker out of playlist facade
+542,2026-05-26,daf73e97bed6402fc3aa07ef99f2c6fd3b8bb030,1,队列与恢复,,refactor: remove legacy item index facade
+543,2026-05-26,579d10521a5e6f553e0de0caf05c3e81f2453f25,1,队列与恢复,,refactor: remove single NCSong append facade
+544,2026-05-26,c2fdd057b9fa6dabb09728cce1e9b7ae00d67598,1,队列与恢复,,refactor: remove batch NCSong append facade
+545,2026-05-26,749c1d657cf2948f7e923afdc4224a9c00cef70a,1,队列与恢复,,refactor: remove NCSong range append facade
+546,2026-05-26,4afe7001a30fdc32a5166955ba9ef36108dd238c,1,队列与恢复,,refactor: internalize playlist append notifications
+547,2026-05-26,8a63f64d1e6b5d024584f22a4055d5204fb107a8,1,队列与恢复,,refactor: avoid legacy queue snapshot in playback control
+548,2026-05-26,4ffeabca6b39bf324882253dd1df10dc2d67392b,1,队列与恢复,,refactor: project playbar queue rows
+549,2026-05-26,259a1fae72640349256dd8202bb6408148c6391e,1,队列与恢复,,refactor: remove expanded player legacy queue snapshot
+550,2026-05-26,cd88413d36a7fcf3a64b4266150b7428175fd49f,1,队列与恢复,,refactor: expose playlist queue row snapshots
+551,2026-05-26,1cb57cb235f605f6283db515e12ff7a8e28b5a02,1,本地与下载,U13,refactor: load local files as provider songs
+552,2026-05-26,cd8e8b8c48e88f561ffb55cb8eda8a86967ec005,1,播放与切换,,refactor: make direct transition provider-only
+553,2026-05-26,02c67841e4450fbfcdae7a8b4c7a0bf1dd12da72,1,播放与切换,,refactor: preload gapless transitions through provider sources
+554,2026-05-26,dac0f6bf6795be69f61703f372d274a340c6b24f,1,播放与切换,,refactor: preload crossfade transitions through provider sources
+555,2026-05-26,8b9c87045cdbd930d8c3b32ed4d1264f5e48e428,1,播放与切换,,refactor: remove legacy transition callbacks
+556,2026-05-26,720406b544ec0d2b0d7f6cf58f424ae2319e153d,1,架构与模型,,refactor: expose provider now playing snapshot
+557,2026-05-26,8d520822655e3ef256a6077e7a114151ec8aa5a9,1,队列与恢复,,refactor: play song lists through provider queue rows
+558,2026-05-26,e283f64a8753025a80feb3debe46252adebaf803,1,本地与下载,,refactor: download song lists through provider songs
+559,2026-05-26,4b5893019e8750638030f9b99d52d3bb66388632,1,本地与下载,,refactor: remove legacy song download entrypoints
+560,2026-05-26,34956674702e7b63d9209a8f32bfde598513f32e,1,架构与模型,,refactor: rename playlist change publisher
+561,2026-05-26,1b8b7379e64b3683c8ff7a86b9e330fe334b84a4,1,队列与恢复,,refactor: remove legacy song list queue overload
+562,2026-05-26,28533cf464d17848521c2c96afa252bc0cd29240,1,架构与模型,,refactor: route grouped song actions through row model
+563,2026-05-26,4c984381a55eb6c458f3fb71fec9903aaebd0497,1,架构与模型,,refactor: route song list actions through row model
+564,2026-05-26,098b653f42ee2c329215d46a484600e223232274,1,架构与模型,,refactor: simplify grouped song item click rows
+565,2026-05-26,7560fee72600b199ddd4d932c31c5f44ab49a796,1,架构与模型,,refactor: project provider songs to list rows
+566,2026-05-26,7c031d34945c37477a2e9111f496b546a8dbb436,1,架构与模型,,refactor: project library songs to list rows
+567,2026-05-26,db1676a93445a508bad46f58d0e80b2aefbb8375,1,扩展服务,,refactor: navigate mv pages from song rows
+568,2026-05-26,118db7f1145d3cc7b9222957465d877e42cf271c,1,架构与模型,,refactor: create song rows without legacy model
+569,2026-05-26,2b8546569b2779bcf54d1441edefed881fa0bc02,1,架构与模型,,refactor: remove unused legacy song mappers
+570,2026-05-26,a1f2875d8f6eb18121a0dc7c8df37d0765242ec2,1,队列与恢复,,refactor: restore history as provider songs
+571,2026-05-26,fccd80ee30277414df24d5c6b3356bc0e2041199,1,架构与模型,,refactor: move row provider projection out of netease mapper
+572,2026-05-26,50a497f352855fbfe58e77aab4e85b04f4c7371d,1,队列与恢复,,refactor: make playlist queue provider-backed
+573,2026-05-26,7a14957828320464382f20f1b4496fccb038f949,1,架构与模型,,refactor: set playback state from provider songs
+574,2026-05-27,61b64a29a2820ec38297cd874c2de36989241d14,1,歌词,,refactor: load lyrics from provider songs
+575,2026-05-27,87f19a5cbf9c42848554b832987e98efa1a964b5,1,架构与模型,,refactor: remove legacy now-playing from services
+576,2026-05-27,897be43b894af2091bbe9576eb0ecae81d74cfcd,1,队列与恢复,,refactor: highlight song rows from provider state
+577,2026-05-27,79bb9874187dd816d08047f214d0b6a510f54590,1,架构与模型,,refactor: migrate playbar to provider now playing
+578,2026-05-27,ec75fecbcce86201288be407c8c5affc77ceb6d6,1,架构与模型,,refactor: drive expanded player from provider now playing
+579,2026-05-27,26bfdb0091c2b57dd6c9067e16e0634da674cf45,1,架构与模型,,refactor: drive compact player from provider now playing
+580,2026-05-27,acf650ce14c6ce5da21f67de8899901c7f23bab9,1,架构与模型,,refactor: drive widget page from provider now playing
+581,2026-05-27,471a47d09ceddcbc6ac3bcd4294f3589c73b6a90,1,架构与模型,,refactor: remove remaining now-playing item consumers
+582,2026-05-27,3f977223cbd213b73768e9e1f41cada07a73bcf6,1,架构与模型,,refactor: remove legacy now-playing item state
+583,2026-05-27,117a0dd94edf7e08bdb4c32f2c60bc3d75f5b43a,1,架构与模型,,refactor: remove legacy nc song row fallback
+584,2026-05-27,6e16ff8af7b06ee3e9ac8a8cadba704cc6f231e6,1,架构与模型,,refactor: remove legacy play item model
+585,2026-05-28,2ddeb577f829e1e5a1909c0a7731f6e3e83c9671,1,架构与模型,,refactor: migrate to PlayCore abstractions and NeteaseProvider
+586,2026-06-08,fc60c5ab34cd9baae7c59ed2900188f4f35b5f65,1,架构与模型,背景,Refactor playback to PlayCore and remove legacy bridge layers
+587,2026-06-13,bf07cbaa101890497412c217fa5360325b1f3f76,1,架构与模型,,Refactor playback and navigation internals
+588,2026-06-14,1d8cc29a76df100e903a70b090f6f6b4cfe39575,1,架构与模型,,Refactor playback and UI state handling
+589,2026-06-27,627807793a71438630718c81a1da8e2b1cd0df64,1,架构与模型,背景,refact: Fully use PlayCore
+590,2026-06-27,f42417cf5849e17d92fe24c46206ed6401c8abfd,1,工程与维护,,chore: update NeteaseProvider submodule
+591,2026-06-27,caaed6e4650be30766d980b7541515777419ef09,1,工程与维护,,fix: use NeteaseProvider submodule references
+592,2026-06-27,d1293f1371cf321103ed154846dc38c74066c19b,1,账号与数据,U05,Fix duplicate sidebar playlist request
+593,2026-06-27,8fabed990a2d9b1bdd8e117e83334965aa455451,1,资源与性能,U12,Fix memory lifecycle cleanup
+594,2026-06-28,7604f2e50af77ef6f4b04942dd9253052c110d22,1,队列与恢复,U06,Improve playback queue loading
+595,2026-06-28,0d38e79635be968e7d702c62944984248e62fd48,1,账号与数据,,Unify container song list view
+596,2026-06-29,e2c6e99dc0419fdbb624ef806956903d4e5bee82,1,工程与维护,,Remove stale submodule links
+597,2026-06-29,299261493c3b9217492d3aca4ffb140c98e43db4,1,工程与维护,,Add PlayCore submodule
+598,2026-06-29,3e00cfe2a13c4264d5379395788f9b5ecb494ef9,1,工程与维护,,Update PlayCore submodule
+599,2026-06-29,a2f1d021e1bea99faa2f76987f7f4f0c80d36d82,1,架构与模型,U05,Commit playback service refactor state
+600,2026-07-01,e0d0c92fa41af46becad30e9116fb06858e6cbaa,1,界面与平台,,chores: Update Impressionist
+601,2026-07-02,9fe70255315a4b69962ed6dd1c9d2e53f5bef049,1,歌词,,fix: smooth long lyric highlight lift
+602,2026-07-02,1c67cce980560207ad8a228f0d1d27578c3cdae3,1,歌词,U09,refact: refact LyricRenderer
+603,2026-07-03,18db24c831c21a8198353128d6009046ab9a70de,1,歌词,,chore(LyricRenderer): Rect Slide
+604,2026-07-04,4f6b462cb2707f1a904af033bb986e205344f15d,1,播放与切换,U09,chore: stash auto skip
+605,2026-07-05,14dabca08e6bf391c10ca6a2e335b5988f33a770,1,队列与恢复,U07,feat: remember playback queue state
+606,2026-07-09,68a086988a5e2bd20defe6daaf5d6a0a61273986,1,架构与模型,,refactor: reorganize playback architecture
+607,2026-07-09,d79aa6c330e2c3bc373d814e99328518af506689,1,工程与维护,,chore: update provider submodule ci fixes
+608,2026-07-09,ae596df04c98ea9009aac6c71d2fce1b292db2b0,1,工程与维护,,chore: update NeteaseProvider ci fix
+609,2026-07-09,15ac9cbd98fdbdcd712fceaceadb9205348038a9,1,本地与下载,U13,Fix download provider selection
+610,2026-07-09,4e336c059be7e75aab39229e58d945375483bab9,1,扩展服务,,Fix comment avatar loading
+611,2026-07-09,5f0570a8cb3cdc9f920affc1c487863c958b12ee,1,扩展服务,U16,Fix heart mode context recommendation entry
+612,2026-07-09,4a14f18d09fd1f553c1cd74224ff93653d29cc31,1,工程与维护,,Remove stale submodule gitlinks
+613,2026-07-12,b5a7c3932692922348421934f3d7f2bba9c56d94,1,歌词,,refactor: Lyric line
+614,2026-07-12,8250d66dac5cfe0a956937a4fb3cecbac60d4ee8,1,歌词,,refactor: Transition
+615,2026-07-12,54abf5700362f9870c0fb3c08c8c7c559b8b8c9d,1,歌词,,feat: transform 3d
+616,2026-07-12,a274253fe4267fd2376ad3f8bae49e0e8abd0b83,1,歌词,,refactor: 3d debug
+617,2026-07-12,aeb6901e8f68264f9b8d2ea4d106315a29e6f01a,1,歌词,,fix: progress bar width
+618,2026-07-12,f2648115b055169e29c4349ceb95464134374268,1,歌词,,fix: progress bar color
+619,2026-07-16,ccfb3dca88e0d31194dddedce700146e112979a3,1,歌词,,feat: Lyric Effect
+620,2026-07-16,9ea96514b6e5c680c09c3b065c41a05dd095ec5a,1,歌词,,fix: opacity transition
+621,2026-07-17,33bcc242395c46c8c02d8bde2170322ad895d031,1,歌词,,feat: adapt settings
+622,2026-07-17,61c16dbb083a0ad0d3359d73c12e259e3362c5c4,1,歌词,,fix: final effect
+623,2026-07-17,01870133385b2122cf790e303068c2b0c7f51dce,1,歌词,,fix: duration
+624,2026-07-30,d62eac82efcb17ab470226fbf88eefbdd059fb87,1,歌词,,update func
+625,2026-07-30,6931cb6911b04618a47eb1184351418943873085,1,歌词,,WIP
+626,2026-07-30,08dbaac646267d39b90f96947c5f65d849a4a405,1,歌词,,fix ui
+627,2026-07-18,80bfe08879798a53b6ccb14d3170898bb458e795,1,播放与切换,U03/U15,feat: rebuild stable automatic track transitions
+628,2026-07-18,373d06829a15451f0a62a1c291ab03546edf4dd0,2,合并,,Merge remote-tracking branch 'origin/refact/playcore' into refact/playcore
+629,2026-07-18,ba30f9a05e12ae791888598c3530ff68ca392950,1,播放与切换,U03/U08/U15,fix: stabilize playback transitions and SMTC
+630,2026-07-18,156b09c2ea7cfe169bd880c0101ef03d2b702245,1,界面与平台,,fix: prevent album header overlap
+631,2026-07-31,4faa2839e06712011b97eb3b2ea95909c19a3e32,1,工程与维护,,chores: Fix ConfigurationManager Error
+632,2026-07-31,04c56805ccb9c4e0a793b3aa829a6400913cedff,1,工程与维护,,chores: Bump Dependencies
+633,2026-07-31,661bea7dae81b96920e8d8d900718f3f5b9a43fc,1,队列与恢复,U07,chores: 减少警告
+634,2026-07-31,9a4208fe56485ba89bba9ef0d1b73273472e6dae,2,合并,,Merge branch 'refact/playcore' into feat/expression
+635,2026-07-31,63e5764c38dd46c68f94ff36d295d5a07042e608,1,工程与维护,,chores: 减少AOT警告，修正部分行为
+636,2026-07-31,0e72eaa902db1e15ac4f11a0b09a8f9ff72f3781,1,歌词,,feat: add focused lyric effect chain
+637,2026-07-31,e9d06ee9204876d85d9ef1459635601cbb057445,1,歌词,,feat: expand focused lyric effects and ALRC model
+638,2026-08-02,52fcae065319e78b324ce76f7d1ae1fc083fc98e,1,歌词,,perf: optimize focused lyric rendering
+639,2026-07-31,43d8aab21ef0d43a8bf48196dc90500394372066,1,播放与切换,U15,chores: 修复交叉淡化无法正常使用的问题
+640,2026-07-31,1a47b4ef1da23c5a1b18c950323dacb27abc4b58,1,播放与切换,排除,chores: 移除AB播放
+641,2026-07-31,5aa040c991b6e9928ba8dbafb11a9d0c5e6a6fc9,1,界面与平台,,Update Settings.xaml
+642,2026-07-31,9dc72ccd7deb7e0035b3b22c807d5db536af5251,1,界面与平台,,Fix settings page crash issue
+643,2026-07-31,4c77d3fbda27abcead57457beaa9586623c8843d,1,界面与平台,,Update Margins
+644,2026-07-31,b5cbf0a6372a702a355b756f476539c93b618443,1,界面与平台,,Optimize scrolling jitter issue
+645,2026-07-31,cb14da1a64ff305bb0c79492253a764213b93df8,2,合并,,Merge branch 'ui-detail-polish' into crossfade-fix
+646,2026-07-31,12d1ba0e779afedbae471053412c7c541aa4c4e7,1,工程与维护,,chores: 更新过期证书
+647,2026-07-31,2d78bf398df1a0f75a075d686a822df9402a3a66,1,账号与数据,,chores: 修正未在UI Thread上执行的错误
+648,2026-07-31,f90b2ca3841939debd6155eebabd23bbf09b9631,1,队列与恢复,U06,chores: 修复多个场景下无法正确切歌的问题
+649,2026-07-31,0e77bae815bb07089a1b24658f77bd3129738f70,1,界面与平台,,chores: 优化Bindings.Update
+650,2026-07-31,ba5587e34403ac2d42981d3d6afe1cbd9c341ede,1,架构与模型,,chores: 移除NotificationService的InvokeOnUIThread
+651,2026-07-31,3b7f048f686759f2212c319ac34d3f34a953d3f8,1,工程与维护,,chores: 清理代码
+652,2026-07-31,956c54ddffe39f100a99d704513c96730b900012,1,工程与维护,,chores: 修正代码清理导致无法正确进行编译的问题
+653,2026-08-01,5dff6c165808bb5976406e5697134367522c9b66,1,架构与模型,,chores: 移除旧Common.Settings残留
+654,2026-08-01,4dcab8a93ab5f61ce585c9135225b6370c0db29b,1,架构与模型,,chores: 统一命名格式
+655,2026-08-01,65d006485a6ff725466e5af973ee39846b1bbdd3,1,架构与模型,,chores: 拆分多Class文件
+656,2026-08-01,c31999340bbbac89f19286d3e9baec7af6df2978,1,播放与切换,U15,chores: 恢复音量平衡
+657,2026-08-01,b88cb9164d2fdd2d4549831d0269728cbccdb536,1,工程与维护,,chores: 重命名HistoryPage
+658,2026-08-01,13e2090c549164975444f966d113e033edac3d02,1,界面与平台,,chores: 修正RedirectVisualView不能正确创建的问题
+659,2026-08-01,06dd67f67cb3500ecad936de5c61d78381fb0ea4,1,界面与平台,,chores: 重新引入PivotEx
+660,2026-08-01,8311d3d76c82b30fb7fe2444820b618fc341546e,1,界面与平台,,chores: 修正Header过高的问题
+661,2026-08-02,3024225ab7f70b47ce12f3ec5d90f250eacef0df,2,合并,,Merge crossfade-fix through 8311d3d7
+662,2026-08-03,647482531c4d084107eee419ab48026138ab0ee3,1,歌词,,fix: correct focused lyric reveal and opacity
+663,2026-08-05,c45792e2fdef4b4b9af827fc4dca7365426aac2f,1,歌词,,feat: add background lyric font size settings
+664,2026-08-05,c75791629c4cc5409bc95b4b56f80116bdcd9fdd,1,歌词,,feat: update default lyric effects
+665,2026-08-23,c2ae3f40c1b413d306584c12fb8f323c14732483,1,歌词,,fix: keep feathered word reveal continuous
+666,2026-08-01,6fed717e910e4c8f489a2623867b3e6f780d0d17,1,歌词,排除,chores: 还原旧版歌词渲染器行为
+667,2026-08-01,75d5282b78d075725b327474714c6beb28a7cb68,1,界面与平台,排除,feat: 引入Apple Music类似的Shader
+668,2026-08-03,ad520bec6018b64c8e4e716bb209976ed5fd3075,1,界面与平台,,chores: 引入ExpandedPlayer Debug Mode
+669,2026-08-13,b7693a158afca84a6b352a834154e630e1ecbb1e,1,歌词,排除,chores: Revert 6fed717
+670,2026-08-13,9dc291298fae379c1d1f1ee5e59a9271080313fc,2,合并,,Merge remote-tracking branch 'origin/feat/expression' into labs/like-apple
+671,2026-08-14,7e1e12a2ae2aebf70ec25c5181b7d510e5b506b9,1,歌词,,chores: 修复歌词动效错误的问题
+672,2026-08-16,dd05c3fea938c3e9f3c373ee068e27fcfbdedf8b,1,账号与数据,U05,chores: 引入IncrementalLoad，优化AM Background Shader
+673,2026-08-16,f16f38e207335b6488bbec2c5284679c02dcf8e9,1,界面与平台,,chores: 同步上游Shader更改
+674,2026-08-17,e6875f0eb164ad54d30c1431d643ea0633a557c2,1,架构与模型,,chores: 引入 https://github.com/Cysharp/ObservableCollections
+675,2026-08-17,9056dd66048dda47f2e8a6c0e0d59d7946aa8547,1,工程与维护,,chores: 更新PlayCore依赖
+676,2026-08-17,98be2a141350823fb4c8f5485ca740c708a39861,1,工程与维护,,docs: Update README
+677,2026-08-17,360393b1d9614e1dc0f1a50dbffe8fc3a2491d35,1,账号与数据,,"chores: 补充未正确引入的Provider, 修改IncrementalLoading实现"
+678,2026-08-18,aa8033c068032e5488ed6d38f89d2ac4df1d05f4,1,账号与数据,U05,"chores: 由CommunityToolkit引入增量加载, 优化ObservableList"
+679,2026-08-23,3266f5fa1389518c6c8dde70671b84f16745fbf4,1,账号与数据,,chores: 使用ObservableList实现
+680,2026-08-23,c7303fe9bd223c528d6b479c57ec73393ac8458c,2,合并,,merge: feat/auto-increment
+681,2026-08-23,ad46482db36283aa3ed3a7bb51441d5a3c26e5e0,1,账号与数据,U05,fix: filter incremental item view in place
+682,2026-08-23,50828a5a8749fc1c148b2eec9481a5aaa984d5d0,1,歌词,U14,feat: reveal focused lyrics continuously by visual line
+683,2026-08-23,11c2d98e6c3300b22072296d7fb666d0b0798d89,1,账号与数据,背景,Fix content metadata and binding regressions
+684,2026-08-24,c7413fe9f47319d9dc099ec8499b6ae43b9d7ce6,1,界面与平台,排除,feat: expand Xbox controller shortcuts
+685,2026-08-24,9487361bd1ce06206a31a20e45a33962288e08b8,1,界面与平台,,feat: refresh home header image from Bing
+686,2026-08-24,ce941fb43f43465511ed464ff065014fb9dd9dc4,1,工程与维护,,fix: update source generator build
+687,2026-08-25,1d90f37d43a063a417a28e0546cdd31f3df0f96a,1,歌词,,chores: 修正高亮行为不正确的问题
+688,2026-08-29,d261730f7931c08ba53646226cf99f643f60f947,1,队列与恢复,U04/U16,Fix cloud list layout and playback history
+689,2026-09-12,70d1310f269816901f36a828955bc3a452191ab0,1,界面与平台,排除,feat: add PattleCNN
+690,2026-09-14,2d6e55f076733677ae9196b53ac0fd8269da5cbf,1,界面与平台,排除,update model
+691,2026-09-22,7cf9f30b4a90358002e3456cbda769c25ef6bb04,1,歌词,U14,perf: optimize lyric rendering and resource lifetimes
+692,2026-10-02,63f69dabf8b1099f54ca7a19a0a8c87eaeba7eda,1,资源与性能,U12/U17,fix: bound memory retention and clean up resource lifetimes
+693,2026-10-02,27d41fc6b8f9dabdfbd1d932860b73a9d19b9b31,1,工程与维护,,chore: ignore private capture data
+694,2026-10-03,589988f17a450ef2bbb12ef8a5ced366f5964e5c,1,歌词,,perf: reduce lyric frame draw overhead
+695,2026-10-07,c34bce56a195817ec7f8ed63c11ac23c45632cce,1,本地与下载,背景/U07/U12/U13,fix: keep downloads and lyric resource updates off the UI thread
+696,2026-10-08,0c747cff350afa73fb84d208cb342c0b8b000188,1,资源与性能,U12,fix: retain lyric visual tree until connected animations finish
+697,2026-10-12,b649fb4c63eb258a0969da704e5b205b681cc5fb,1,歌词,U14,fix: keep lyric line tails pending until revealed
+698,2026-10-12,c1607de368bd7e57090e558bc5ab2ebfe5817484,1,歌词,排除,refactor: draw lyrics directly with built-in effects [skip ci]
+699,2026-09-03,158928459a0c952aea482872bd7e4d6e9bf86d5d,1,工程与维护,,chore: 更换炫酷头图
+700,2026-10-12,ddda9f49d42221a5d96667bfa4e1a5e7926b4168,2,合并,,merge: retain develop README update [skip ci]

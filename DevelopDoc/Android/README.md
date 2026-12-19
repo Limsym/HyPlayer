@@ -5,6 +5,7 @@
 P0 Debug 原型已构建，正等待 Find X8s 安装、账户和后台播放验证。进度和操作见 [P0 构建与验收记录](reports/2026-12-12-p0.md)。
 
 - [技术设计](../Android-Port-Design.md)记录源码基线、复用边界、数据和播放架构。
+- [上游 700 个提交评估](reports/2026-12-19-upstream.md)记录优先级、源码证据和不移植的部分，可按 SHA 查询[逐提交索引](reports/2026-12-19-upstream.csv)。
 - [路线图](ROADMAP.md)记录阶段交付物、估算和验收条件。
 - [开发 TODO](TODO.md)记录任务编号、依赖、进度及证据。
 - [开发指南](DEVELOPMENT.md)记录工具链、模块、构建和共用资源。
