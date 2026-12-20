@@ -36,7 +36,9 @@ namespace HyPlayer.Controls.LyricControl
         private void CanvasControl_Draw(Microsoft.Graphics.Canvas.UI.Xaml.ICanvasAnimatedControl sender,
                                         Microsoft.Graphics.Canvas.UI.Xaml.CanvasAnimatedDrawEventArgs args)
         {
-            if (HyPlayList.LyricPos < 0 || HyPlayList.LyricPos >= HyPlayList.LyricInfo.Lyrics.Count)
+            var lines = HyPlayList.LyricInfo.Lyrics;
+            var index = HyPlayList.LyricPos;
+            if (index < 0 || index >= lines.Count)
                 return;
             LyricRenderOption ??= new LyricRenderOption
             {
@@ -54,7 +56,7 @@ namespace HyPlayer.Controls.LyricControl
 
             };
             LyricRenderComposer.RenderOnDrawingSession(args.DrawingSession,
-                                                       HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos],
+                                                       lines[index],
                                                        HyPlayList.Player.PlaybackSession.Position, LyricRenderOption.GetValueOrDefault(),
                                                        sender.Size, QuickRenderMode);
         }

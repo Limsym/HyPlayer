@@ -60,8 +60,12 @@ public sealed partial class WidgetPage : Page
         Initialize();
     }
 
+    private bool _attached;
+
     public void Initialize()
     {
+        if (_attached) return;
+        _attached = true;
         HyPlayList.OnLyricLoaded += OnPlaylistLyricLoaded;
 
         _widget.WindowBoundsChanged += OnResized;
@@ -78,6 +82,7 @@ public sealed partial class WidgetPage : Page
         this.PointerEntered += WidgetPage_PointerEntered;
         this.PointerExited += WidgetPage_PointerExited;
         HyPlayList.OnPlayItemChange += HyPlayList_OnPlayItemChange;
+        HyPlayList.OnSelectionPreview += HyPlayList_OnPlayItemChange;
         HyPlayList.OnPlayPositionChange += HyPlayList_OnPlayPositionChange;
         ChangePlayStateButton.Click += ChangePlayStateButton_Click;
         MoveNextButton.Click += MoveNextButton_Click;
@@ -98,6 +103,10 @@ public sealed partial class WidgetPage : Page
 
     private void Widget_CloseRequested(XboxGameBarWidget sender, XboxGameBarWidgetCloseRequestedEventArgs args)
     {
+        if (!_attached) return;
+        _attached = false;
+        _widget.CloseRequested -= Widget_CloseRequested;
+        _widget.RequestedThemeChanged -= RequestedThemeChanged;
         HyPlayList.OnLyricLoaded -= OnPlaylistLyricLoaded;
 
         _widget.WindowBoundsChanged -= OnResized;
@@ -105,6 +114,7 @@ public sealed partial class WidgetPage : Page
         _hotkeyWatcher.Stop();
 
         HyPlayList.OnPlayItemChange -= HyPlayList_OnPlayItemChange;
+        HyPlayList.OnSelectionPreview -= HyPlayList_OnPlayItemChange;
         HyPlayList.OnPlayPositionChange -= HyPlayList_OnPlayPositionChange;
         _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
         {
@@ -116,44 +126,32 @@ public sealed partial class WidgetPage : Page
         });
     }
 
+    private void ShowPosition()
+    {
+        if (!_attached) return;
+        var song = HyPlayList.NowPlayingItem?.PlayItem;
+        var total = PlaybackTimeline.Duration(song?.LengthInMilliseconds ?? 0);
+        var position = song == null ? TimeSpan.Zero : HyPlayList.DisplayPosition;
+        PositionProgressBar.Value = PlaybackTimeline.Percent(position, total.TotalMilliseconds);
+        CurrentPositionText.Text = PlaybackTimeline.Clock(position) + "/" + PlaybackTimeline.Clock(total);
+        PlayStateIcon.Glyph = HyPlayList.CanPause ? "\uF8AE" : "\uF5B0";
+    }
+
     private void HyPlayList_OnPlayPositionChange(TimeSpan position)
     {
-        var progress = position.TotalMilliseconds / HyPlayList.NowPlayingItem.PlayItem.LengthInMilliseconds * 100;
-        var text = $"{position.ToString(@"mm\:ss")}/{TimeSpan.FromMilliseconds(HyPlayList.NowPlayingItem.PlayItem.LengthInMilliseconds).ToString(@"mm\:ss")}";
-        _ = Dispatcher.RunAsync(
-            CoreDispatcherPriority.Normal,
-            () =>
-            {
-                PositionProgressBar.Value = progress;
-                CurrentPositionText.Text = text;
-                if (HyPlayList.FadeProcessStatus && !HyPlayList.AutoFadeProcessing)
-                {
-                    PlayStateIcon.Glyph =
-                    HyPlayList.CurrentFadeInOutState == HyPlayList.FadeInOutState.FadeIn
-                        ? "\uF8AE"
-                        : "\uF5B0";
-                }
-                else
-                {
-                    PlayStateIcon.Glyph =
-                    HyPlayList.Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing
-                        ? "\uF8AE"
-                        : "\uF5B0";
-                }
-            });
+        if (_attached) _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ShowPosition);
     }
 
     private void HyPlayList_OnPlayItemChange(HyPlayItem playItem)
     {
-        var playItemName = HyPlayList.NowPlayingItem.PlayItem.Name;
-        var artistName = HyPlayList.NowPlayingItem.PlayItem.ArtistString;
-        _ = Dispatcher.RunAsync(
-           CoreDispatcherPriority.Normal,
-           () =>
-           {
-               SongNameText.Text = playItemName;
-               ArtistText.Text = artistName;
-           });
+        _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+        {
+            if (!_attached) return;
+            var song = HyPlayList.NowPlayingItem?.PlayItem;
+            SongNameText.Text = song?.Name ?? "暂无歌曲";
+            ArtistText.Text = song?.ArtistString ?? "";
+            ShowPosition();
+        });
     }
 
     private async void MovePreviousButton_Click(object sender, RoutedEventArgs e)
@@ -202,7 +200,7 @@ public sealed partial class WidgetPage : Page
     }
     public async Task ChangePlayState()
     {
-        if (HyPlayList.IsPlaying) await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PauseFadeOut);
+        if (HyPlayList.CanPause) await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PauseFadeOut);
         else await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PlayFadeIn);
     }
 

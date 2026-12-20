@@ -1,160 +1,121 @@
-﻿#region
-
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi.ApiContracts;
-using System;
-using System.Threading.Tasks;
 using HyPlayer.NeteaseApi.ApiContracts.PersonalFM;
-
-#endregion
+using HyPlayer.Pages;
 
 namespace HyPlayer.Classes;
 
 internal static class PersonalFM
 {
-    private static bool _isNew = true;
+    private static int _trashing;
 
-    public static void InitPersonalFM()
-    {
-        HyPlayList.ChangePlayMode(PlayMode.DefaultRoll);
-        HyPlayList.OnSongMoveNext += HyPlayList_OnSongMoveNext;
-        HyPlayList.OnMediaEnd += HyPlayList_OnMediaEnd;
-        Common.IsInFm = true;
-        HyPlayList.RemoveAllSong();
-        LoadNextFM();
-    }
+    public static void InitPersonalFM() => _ = HyPlayList.RequestFeedAsync(true);
+    public static void ExitFm() => HyPlayList.ExitFeed();
 
-    public static void ExitFm()
+    internal static async Task<List<HyPlayItem>> FetchAsync(bool first, bool dj, CancellationToken token)
     {
-        HyPlayList.OnSongMoveNext -= HyPlayList_OnSongMoveNext;
-        HyPlayList.OnMediaEnd -= HyPlayList_OnMediaEnd;
-        Common.IsInFm = false;
-        HyPlayList.RemoveAllSong();
-    }
-
-    private static async void HyPlayList_OnMediaEnd(HyPlayItem hpi)
-    {
-        if (Common.IsInFm)
-            await LoadNextFM();
-    }
-
-    public static Task LoadNextFM()
-    {
-        return Task.Run(async () =>
+        var rows = new List<HyPlayItem>();
+        void Add(NCSong song)
         {
-            try
+            if (song?.IsAvailable == true && MusicAtlasId.IsValid(song.sid))
             {
-                if (HyPlayList.NowPlaying + 1 >= HyPlayList.List.Count)
+                var row = HyPlayList.LoadNcSong(song);
+                if (row?.PlayItem != null) rows.Add(row);
+            }
+        }
+        if (!dj)
+        {
+            var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PersonalFmApi, token);
+            token.ThrowIfCancellationRequested();
+            if (result.IsError || result.Value?.Items == null) return rows;
+            foreach (var item in result.Value.Items) Add(item?.MapToNcSong());
+            return rows;
+        }
+
+        var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.AiDjContentRcmdInfoApi,
+            new AiDjContentRcmdInfoRequest { IsNewToAidj = first }, token);
+        token.ThrowIfCancellationRequested();
+        if (response.IsError || response.Value?.Data?.AiDjResources == null) return rows;
+        foreach (var resource in response.Value.Data.AiDjResources)
+        {
+            if (resource is AiDjContentRcmdInfoResponse.AiDjContentRcmdInfoData.AiDjContentRcmdAudioResource audioValue)
+            {
+                foreach (var audioItem in audioValue.Value?.Audio ?? [])
                 {
-                    var appendedIndex = HyPlayList.List.Count;
-                    if (!Common.Setting.useAiDj)
+                    if (string.IsNullOrWhiteSpace(audioItem?.Url)) continue;
+                    var playItem = new HyPlayItem()
                     {
+                        ItemType = HyPlayItemType.Netease,
+                        PlayItem = new PlayItem
                         {
-                            // 预加载下一首
-                            var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PersonalFmApi);
-                            if (result.IsError || result.Value?.Items?.Length is not > 0)
+                            Album = new NCAlbum
                             {
-                                Common.AddToTeachingTipLists("加载私人 FM错误", result.Error?.Message ?? "未知错误");
-                                return;
-                            }
-
-                            foreach (var personalFmDataItem in result.Value.Items)
-                            {
-                                HyPlayList.AppendNcSong(personalFmDataItem.MapToNcSong());
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // AIDJ
-                        // 预加载后续内容
-                        var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.AiDjContentRcmdInfoApi,
-                            new AiDjContentRcmdInfoRequest
-                            {
-                                IsNewToAidj = _isNew
-                            });
-                        _isNew = false;
-                        if (result.IsError || result.Value?.Data?.AiDjResources?.Length is not > 0)
-                        {
-                            Common.AddToTeachingTipLists("加载私人 FM错误", result.Error?.Message ?? "未知错误");
-                            return;
-                        }
-
-                        foreach (var aiDjContentRcmdInfoResource in result.Value.Data.AiDjResources)
-                        {
-                            if (aiDjContentRcmdInfoResource is AiDjContentRcmdInfoResponse.AiDjContentRcmdInfoData.AiDjContentRcmdAudioResource audioValue)
-                            {
-                                foreach (var audioItem in audioValue.Value?.Audio ?? [])
+                                AlbumType = HyPlayItemType.Netease,
+                                alias = "私人 DJ",
+                                cover =
+                                    "https://p1.music.126.net/kMuXXbwHbduHpLYDmHXrlA==/109951168152833223.jpg",
+                                description = "私人 DJ",
+                                id = "126368130",
+                                name = "私人 DJ 推荐语"
+                            },
+                            Artist =
+                            [
+                                new NCArtist()
                                 {
-                                    var playItem = new HyPlayItem()
-                                    {
-                                        ItemType = HyPlayItemType.Netease,
-                                        PlayItem = new PlayItem
-                                        {
-                                            Album = new NCAlbum
-                                            {
-                                                AlbumType = HyPlayItemType.Netease,
-                                                alias = "私人 DJ",
-                                                cover =
-                                                    "https://p1.music.126.net/kMuXXbwHbduHpLYDmHXrlA==/109951168152833223.jpg",
-                                                description = "私人 DJ",
-                                                id = "126368130",
-                                                name = "私人 DJ 推荐语"
-                                            },
-                                            Artist =
-                                            [
-                                                new NCArtist()
-                                                {
-                                                    alias = "私人 DJ",
-                                                    avatar =
-                                                        "https://p1.music.126.net/kMuXXbwHbduHpLYDmHXrlA==/109951168152833223.jpg",
-                                                    id = "1",
-                                                    name = "私人 DJ",
-                                                    transname = null,
-                                                    Type = HyPlayItemType.Netease
-                                                }
-                                            ],
-                                            Bitrate = 0,
-                                            CDName = null,
-                                            Id = "-1",
-                                            IsLocalFile = false,
-                                            LengthInMilliseconds = audioItem.Duration,
-                                            Name = "私人 DJ 推荐语",
-                                            InfoTag = "私人 DJ",
-                                            Type = HyPlayItemType.Netease,
-                                            Url = audioItem.Url
-                                        }
-                                    };
-                                    HyPlayList.List.Add(playItem);
+                                    alias = "私人 DJ",
+                                    avatar =
+                                        "https://p1.music.126.net/kMuXXbwHbduHpLYDmHXrlA==/109951168152833223.jpg",
+                                    id = "1",
+                                    name = "私人 DJ",
+                                    transname = null,
+                                    Type = HyPlayItemType.Netease
                                 }
-                            }
-                            else if (aiDjContentRcmdInfoResource is AiDjContentRcmdInfoResponse.AiDjContentRcmdInfoData.AiDjContentRcmdAudioSong songValue)
-                            {
-                                var ncSong = songValue.Value?.SongName?.MapToNcSong();
-                                if (ncSong is not null)
-                                {
-                                    HyPlayList.AppendNcSong(ncSong);
-                                }
-                            }
+                            ],
+                            Bitrate = 0,
+                            CDName = null,
+                            Id = "-1",
+                            IsLocalFile = false,
+                            LengthInMilliseconds = audioItem.Duration,
+                            Name = "私人 DJ 推荐语",
+                            InfoTag = "私人 DJ",
+                            Type = HyPlayItemType.Netease,
+                            Url = audioItem.Url
                         }
-                    }
-
-                    HyPlayList.SongAppendDone();
-                    HyPlayList.SongMoveTo(appendedIndex);
+                    };
+                    rows.Add(playItem);
                 }
-
-                Common.IsInFm = true;
             }
-            catch (Exception e)
-            {
-                Common.AddToTeachingTipLists(e.Message, (e.InnerException ?? new Exception()).Message);
-            }
-        });
+            else if (resource is AiDjContentRcmdInfoResponse.AiDjContentRcmdInfoData.AiDjContentRcmdAudioSong songValue)
+                Add(songValue.Value?.SongName?.MapToNcSong());
+        }
+        return rows;
     }
 
-    private static void HyPlayList_OnSongMoveNext()
+    public static async Task DislikeAsync()
     {
-        if (Common.IsInFm)
-            LoadNextFM();
+        var item = HyPlayList.NowPlayingItem;
+        var id = item?.PlayItem?.Id;
+        if (!Common.IsInFm || !MusicAtlasId.IsValid(id) || Interlocked.Exchange(ref _trashing, 1) != 0) return;
+        var account = Common.AccountVersion;
+        var intent = HyPlayList.PlaybackIntent;
+        bool Current() => Common.IsInFm && account == Common.AccountVersion && intent == HyPlayList.PlaybackIntent &&
+                          ReferenceEquals(item, HyPlayList.NowPlayingItem);
+        try
+        {
+            var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PersonalFmTrashApi,
+                new FmTrashRequest { Id = id });
+            if (!Current()) return;
+            if (response.IsSuccess && response.Value?.Code == 200) HyPlayList.SongMoveNext();
+            else Common.AddToTeachingTipLists("未能提交反馈，请稍后重试。");
+        }
+        catch (Exception)
+        {
+            if (Current()) Common.AddToTeachingTipLists("反馈结果未确认，请稍后重试。");
+        }
+        finally { Interlocked.Exchange(ref _trashing, 0); }
     }
 }

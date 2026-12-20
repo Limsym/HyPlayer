@@ -366,7 +366,7 @@ namespace HyPlayer.Classes
                 if (displayedList.playList == null) return Common.PageBase?.NavItemBlank;
                 if (displayedList.playList.name == "每日歌曲推荐")
                     pageNavigationViewItem = Common.PageBase.NavItemDailyRcmd;
-                else if (displayedList.playList.plid == Common.MySongLists[0].plid)
+                else if (Common.LikedPlaylistId != null && displayedList.playList.plid == Common.LikedPlaylistId)
                     pageNavigationViewItem = Common.PageBase.NavItemsMyLovedPlaylist;
                 else
                 {

@@ -9,11 +9,23 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Spacing="16" Margin="24,12">
-            <Button Content="返回歌单" Click="Back_Click" />
-            <TextBlock x:Name="Status" Text="正在加载完整歌单…" VerticalAlignment="Center" />
-            <Button x:Name="Retry" Content="重试" Visibility="Collapsed" Click="Retry_Click" />
-        </StackPanel>
+        <Grid Margin="12,6" ColumnSpacing="8" RowSpacing="4" SizeChanged="Header_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Content="返回" Click="Back_Click" />
+            <TextBlock x:Name="Status" Grid.Column="1" Text="正在加载完整歌单…" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=Status}" />
+            <Button x:Name="Tags" Grid.Column="2" Content="暂停标签" Visibility="Collapsed" Click="Tags_Click" />
+            <Button x:Name="Retry" Grid.Column="3" Content="重试" Visibility="Collapsed" Click="Retry_Click" />
+        </Grid>
         <controls:WebView2 x:Name="Atlas" Grid.Row="1" Loaded="Atlas_Loaded" />
     </Grid>
 </Page>

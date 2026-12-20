@@ -1,0 +1,46 @@
+<UserControl
+    x:Class="HyPlayer.Controls.PlaylistEntry"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    SizeChanged="Entry_SizeChanged"
+    Unloaded="Entry_Unloaded">
+    <StackPanel Spacing="10">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" Text="歌单 ID 或分享链接" TextWrapping="Wrap" />
+            <Button x:Name="Files" Grid.Column="1" Padding="8,4" Content="分类文件…" ToolTipService.ToolTip="导入、导出分类或恢复备份">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuFlyoutItem Click="File_Click" Tag="export" Text="导出分类" />
+                        <MenuFlyoutItem Click="File_Click" Tag="import" Text="导入分类" />
+                        <MenuFlyoutItem Click="File_Click" Tag="restoreBackup" Text="恢复备份" />
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+        <TextBox
+            x:Name="Address"
+            AutomationProperties.Name="歌单 ID 或分享链接"
+            KeyDown="Address_KeyDown"
+            PlaceholderText="例如 3778678，或粘贴网易云音乐的完整链接"
+            TextChanged="Address_Changed" />
+        <TextBlock
+            x:Name="Hint"
+            AutomationProperties.LiveSetting="Polite"
+            Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+            Text="请输入单个歌单 ID 或完整链接。短链接请先换成歌单 ID。"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+        <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="8">
+            <Button
+                Click="Map_Click"
+                Content="打开音乐地图"
+                Style="{StaticResource AccentButtonStyle}" />
+            <Button Click="Playlist_Click" Content="查看歌单" />
+            <HyperlinkButton Click="Example_Click" Content="试试热歌榜" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

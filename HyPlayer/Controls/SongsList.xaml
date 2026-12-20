@@ -100,7 +100,8 @@
                                 <AutoSuggestBox
                                     x:Name="FilterBox"
                                     BorderThickness="0"
-                                    PlaceholderText="在歌单中搜索..."
+                                    PlaceholderText="搜索已加载的歌曲、歌手或专辑"
+                                    TextChanged="FilterBox_TextChanged"
                                     QueryIcon="Find"
                                     QuerySubmitted="FilterBox_QuerySubmitted" />
                             </muxc:NavigationView.AutoSuggestBox>

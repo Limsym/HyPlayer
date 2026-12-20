@@ -1,3 +1,5 @@
+#nullable enable annotations
+
 using System;
 using System.IO;
 using System.Linq;
@@ -16,7 +18,7 @@ namespace HyPlayer.Pages;
 
 internal sealed class MusicAtlasSongDialog : ContentDialog
 {
-    private const string Url = "https://music-atlas.hyplayer.local/index.html";
+    private const string Url = MusicAtlasBrowser.Url;
     private readonly WebView2 _web = new() { MinWidth = 260, MinHeight = 300, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly MusicAtlasGenres _genres = new();
     private readonly CancellationTokenSource _lifetime = new();
@@ -24,7 +26,11 @@ internal sealed class MusicAtlasSongDialog : ContentDialog
     private bool _closed;
     private bool _loaded;
     private bool _fetchFailed;
+    private bool _fetching;
+    private bool _ready;
+    private bool _pending;
     private static bool _showing;
+    private MusicAtlasAppearance? _appearance;
 
     public static async Task ShowCurrentAsync()
     {
@@ -49,11 +55,20 @@ internal sealed class MusicAtlasSongDialog : ContentDialog
         var bounds = Windows.UI.ViewManagement.ApplicationView.GetForCurrentView().VisibleBounds;
         Content = new Grid { Width = Math.Max(260, Math.Min(500, bounds.Width - 90)), Height = Math.Max(300, Math.Min(520, bounds.Height - 180)), Children = { _web } };
         _web.Loaded += Load;
+        Closing += (_, args) =>
+        {
+            if (!_pending || args.Result == ContentDialogResult.Secondary) return;
+            args.Cancel = true;
+            Title = "请等待分类保存，或重试后再完成";
+            SecondaryButtonText = "放弃未保存的修改";
+        };
         Closed += (_, __) =>
         {
             _closed = true;
+            _appearance?.Dispose();
             _lifetime.Cancel();
             MusicAtlasState.Changed -= SendState;
+            if (_web.CoreWebView2 != null) _web.CoreWebView2.WebMessageReceived -= OnMessage;
             _genres.Dispose();
             _web.Close();
         };
@@ -68,12 +83,16 @@ internal sealed class MusicAtlasSongDialog : ContentDialog
             await _web.EnsureCoreWebView2Async();
             if (_closed) return;
             var core = _web.CoreWebView2;
-            core.SetVirtualHostNameToFolderMapping("music-atlas.hyplayer.local", Path.Combine(Package.Current.InstalledLocation.Path, "Assets", "MusicAtlas"), CoreWebView2HostResourceAccessKind.Deny);
-            core.NavigationStarting += (_, args) => args.Cancel = args.Uri != Url;
-            core.NewWindowRequested += (_, args) => args.Handled = true;
+            MusicAtlasBrowser.Configure(core, Path.Combine(Package.Current.InstalledLocation.Path,
+                "Assets", "MusicAtlas"), () => _ready = false);
+            core.NavigationCompleted += (_, args) =>
+            {
+                if (!_closed && !args.IsSuccess && !MusicAtlasBrowser.IsCanceled(args))
+                    Title = "分类页面加载失败，请重新打开";
+            };
             core.WebMessageReceived += OnMessage;
+            _appearance = new MusicAtlasAppearance(this, () => _web.CoreWebView2);
             MusicAtlasState.Changed += SendState;
-            await MusicAtlasState.ReadAsync();
             await _genres.InitializeAsync();
             if (_closed) return;
             core.Navigate(Url);
@@ -84,24 +103,27 @@ internal sealed class MusicAtlasSongDialog : ContentDialog
 
     private async Task RefreshAsync()
     {
-        if (_genres.IsFresh(_song.sid)) return;
+        if (_closed || _fetching || _genres.IsFresh(_song.sid)) return;
+        _fetching = true;
         try
         {
             _fetchFailed = !await _genres.FetchAsync(_song.sid, _lifetime.Token);
-            await _genres.SaveAsync();
-            SendSong();
+            SendSong(true);
+            if (!await _genres.SaveAsync() && !_closed && !_pending) Title = "曲目分类 · 标签缓存未写入";
         }
         catch (OperationCanceledException) { }
+        finally { _fetching = false; }
     }
 
-    private void SendSong()
+    private void SendSong(bool update = false)
     {
-        if (_closed) return;
+        if (_closed || !_ready) return;
         var track = new JsonObject
         {
             ["id"] = JsonValue.CreateStringValue("ncm-song-" + _song.sid),
             ["title"] = JsonValue.CreateStringValue(_song.songname ?? ""),
-            ["artist"] = JsonValue.CreateStringValue(string.Join(" / ", _song.Artist.Select(x => x.name))),
+            ["detailPending"] = JsonValue.CreateBooleanValue(_song.DetailPending),
+            ["artist"] = JsonValue.CreateStringValue(_song.Artist == null ? "" : string.Join(" / ", _song.Artist.Select(x => x.name))),
             ["album"] = JsonValue.CreateStringValue(_song.Album?.name ?? ""),
             ["styles"] = _genres.Styles(_song.sid), ["emotions"] = _genres.Emotions(_song.sid),
             ["genreState"] = JsonValue.CreateStringValue(_fetchFailed ? "failed" : _genres.Has(_song.sid) ? "known" : "pending"),
@@ -109,16 +131,17 @@ internal sealed class MusicAtlasSongDialog : ContentDialog
         };
         _web.CoreWebView2.PostWebMessageAsJson(new JsonObject
         {
-            ["type"] = JsonValue.CreateStringValue("playlist"), ["editor"] = JsonValue.CreateBooleanValue(true),
+            ["type"] = JsonValue.CreateStringValue(update ? "genres" : "playlist"), ["editor"] = JsonValue.CreateBooleanValue(true),
+            ["snapshotId"] = JsonValue.CreateStringValue("song:" + _song.sid),
             ["playlistId"] = JsonValue.CreateStringValue("song:" + _song.sid), ["name"] = JsonValue.CreateStringValue(_song.songname ?? ""),
             ["tracks"] = new JsonArray { track }
         }.Stringify());
     }
 
-    private void SendState(string state)
+    private void SendState(MusicAtlasDocument state, object source = null)
     {
-        if (_closed || !_loaded || state == null) return;
-        _web.CoreWebView2.PostWebMessageAsJson(new JsonObject { ["type"] = JsonValue.CreateStringValue("configuration"), ["state"] = JsonObject.Parse(state) }.Stringify());
+        if (_closed || !_ready || source == this) return;
+        _web.CoreWebView2.PostWebMessageAsJson(MusicAtlasState.Configuration(state).Stringify());
     }
 
     private async void OnMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
@@ -126,12 +149,26 @@ internal sealed class MusicAtlasSongDialog : ContentDialog
         if (_closed || args.Source != Url) return;
         try
         {
-            var message = JsonObject.Parse(args.WebMessageAsJson);
+            var message = MusicAtlasDocument.ReadMessage(args.WebMessageAsJson);
             switch (message.GetNamedString("type", ""))
             {
-                case "ready": SendState(await MusicAtlasState.ReadAsync()); SendSong(); break;
-                case "saveState": await MusicAtlasState.WriteAsync(message.GetNamedObject("state")); break;
-                case "retryTags": await RefreshAsync(); break;
+                case "ready":
+                    _appearance?.Send();
+                    var state = await MusicAtlasState.ReadAsync();
+                    if (_closed) return;
+                    _ready = true;
+                    SendState(state);
+                    SendSong();
+                    break;
+                case "pending" when _ready:
+                    _pending = message.GetNamedBoolean("value");
+                    if (!_pending) { Title = "曲目分类"; SecondaryButtonText = ""; }
+                    break;
+                case "saveState" when _ready:
+                    var reply = await MusicAtlasState.SaveAsync(message, this);
+                    if (!_closed) sender.PostWebMessageAsJson(reply.Stringify());
+                    break;
+                case "retryTags" when _ready: await RefreshAsync(); break;
             }
         }
         catch (Exception error) { if (!_closed) Title = "分类保存失败：" + error.Message; }

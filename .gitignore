@@ -603,3 +603,5 @@ NeteaseCloudMusicApi
 *.pfx
 /Artifacts/
 /MusicAtlasBuild/node_modules/
+/MusicAtlasBuild/ui-preview/
+/ui-preview/

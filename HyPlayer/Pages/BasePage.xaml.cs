@@ -9,7 +9,8 @@ using QRCoder;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
+using System.Threading;
+using HyPlayer.NeteaseApi;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.Core;
 using Windows.Storage.Streams;
@@ -52,19 +53,65 @@ namespace HyPlayer.Pages;
 /// </summary>
 public sealed partial class BasePage : Page
 {
-    private string nowplid;
+    private readonly PlaybackRequests _directoryRequests = new();
+    private long _directorySession = -1;
+    private Task _loadingDirectory;
+    private DirectoryAction _directoryAction;
+    private bool _editingPlaylist;
+    private long _directoryGeneration;
+
+    private sealed class DirectoryAction
+    {
+        internal string Id, Name;
+        internal long Session;
+        internal PlaylistDirectory.Role Role;
+        internal bool IsPrivate;
+    }
     private string nowqrkey;
+    private string _externalLogin;
 
     public BasePage()
     {
         InitializeComponent();
         Common.PageBase = this;
+        DialogPreLoginHint.Closed += async (_, args) =>
+        {
+            if (Common.PageBase != this || Common.Logined) return;
+            if (args.Result != ContentDialogResult.Primary)
+            {
+                if (NavMain.SelectedItem == NavItemLogin) NavMain.SelectedItem = NavItemBlank;
+                return;
+            }
+            try { await DialogLogin.ShowAsync(); }
+            catch (Exception) { Common.AddToTeachingTipLists("无法打开登录窗口，请稍后重试。"); }
+        };
+        DialogLogin.Opened += (_, __) =>
+        {
+            _loginOpen = true;
+            CancelSignIn();
+            InfoBarLoginHint.IsOpen = false;
+            if (LoginMethods.SelectedIndex == 1) LoadQr(null, null);
+        };
+        DialogLogin.Closing += (_, __) =>
+        {
+            _loginOpen = false;
+            CancelSignIn();
+        };
+        DialogLogin.Closed += (_, __) =>
+        {
+            var provider = _externalLogin;
+            _externalLogin = null;
+            if (Common.PageBase != this || Common.Logined) return;
+            if (NavMain.SelectedItem == NavItemLogin) NavMain.SelectedItem = NavItemBlank;
+            if (provider != null) BaseFrame.Navigate(typeof(ThirdPartyLogin), provider);
+        };
         Common.GlobalTip = TheTeachingTip;
-        HyPlayList.OnTimerTicked += () => Common.RollTeachingTip();
+        HyPlayList.OnTimerTicked += RollTips;
         HyPlayList.OnTimerTicked += Common.ChangePlaybarVisibillity;
         if (HyPlayList.Player == null)
             HyPlayList.InitializeHyPlaylist();
         HyPlayList.OnPlayItemChange += OnChangePlayItem;
+        HyPlayList.OnSelectionPreview += OnChangePlayItem;
         HyPlayList.OnSongCoverChanged += HyPlayList_OnSongCoverChanged;
         if (AnalyticsInfo.VersionInfo.DeviceFamily == "Windows.Desktop" && Common.Setting.EnableTitleBarImmerse)
         {
@@ -83,6 +130,27 @@ public sealed partial class BasePage : Page
         Window.Current.CoreWindow.KeyDown += CoreWindow_KeyDown;
         Window.Current.CoreWindow.PointerPressed += CoreWindow_PointerPressed;
         // Window.Current.CoreWindow.Dispatcher.AcceleratorKeyActivated += Dispatcher_AcceleratorKeyActivated;
+    }
+
+    private static void RollTips() => Common.RollTeachingTip();
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        _directoryRequests.Invalidate();
+        _directoryAction = null;
+        _externalLogin = null;
+        _loginOpen = false;
+        CancelSignIn();
+        _hints.Clear();
+        HyPlayList.OnTimerTicked -= RollTips;
+        HyPlayList.OnTimerTicked -= Common.ChangePlaybarVisibillity;
+        HyPlayList.OnPlayItemChange -= OnChangePlayItem;
+        HyPlayList.OnSelectionPreview -= OnChangePlayItem;
+        HyPlayList.OnSongCoverChanged -= HyPlayList_OnSongCoverChanged;
+        HyPlayList.OnMediaEnd -= Scrobble;
+        Window.Current.CoreWindow.KeyDown -= CoreWindow_KeyDown;
+        Window.Current.CoreWindow.PointerPressed -= CoreWindow_PointerPressed;
+        base.OnNavigatedFrom(e);
     }
 
     private async Task HyPlayList_OnSongCoverChanged(int hashCode, IBuffer coverStream)
@@ -157,9 +225,8 @@ public sealed partial class BasePage : Page
         }
 
         if (args.VirtualKey == VirtualKey.GamepadY)
-            if (HyPlayList.IsPlaying)
-                HyPlayList.Player.Pause();
-            else if (!HyPlayList.IsPlaying) HyPlayList.Player.Play();
+            await HyPlayList.SongFadeRequest(HyPlayList.CanPause ? HyPlayList.SongFadeEffectType.PauseFadeOut :
+                HyPlayList.SongFadeEffectType.PlayFadeIn);
 
         if (args.VirtualKey == VirtualKey.Escape)
             if (Common.isExpanded)
@@ -186,196 +253,199 @@ public sealed partial class BasePage : Page
         _ = UpdateManager.PopupVersionCheck(true);
         // Fire and Forget
         _ = LoadLoginData();
-        /*
-        if (e.Parameter is string)
-            LoginDone();
-        */
+    }
+
+    private readonly PlaybackRequests _signIn = new();
+    private bool _loginOpen;
+
+    private bool Active(PlaybackRequests.Request attempt, long session) =>
+        Common.PageBase == this && session == Common.AccountVersion &&
+        !attempt.Token.IsCancellationRequested && attempt.Version == _signIn.Version;
+
+    private void CancelSignIn()
+    {
+        _signIn.Invalidate();
+        nowqrkey = null;
+        TextBoxPassword.Password = "";
+        QrContainer.Source = null;
+        DialogLogin.PrimaryButtonText = "登录";
+        DialogLogin.IsPrimaryButtonEnabled = LoginMethods.SelectedIndex != 1;
     }
 
     private async Task LoadLoginData()
     {
+        var session = Common.AccountVersion;
+        var attempt = _signIn.Begin();
+        var tried = false;
         try
         {
-            if (Common.Setting.LoadCookies() || Common.NeteaseAPI?.Option.AdditionalParameters.Cookies.Count is > 0)
-            {
-                try
-                {
-                    await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginStatusApi);
-                    await LoginDone();
-                }
-                catch
-                {
-                    // ignored
-                }
-            }
-            else
-            {
-                Common.NavigatePage(typeof(Welcome));
-            }
+            var api = Common.CreateSessionApi(true);
+            tried = Common.Setting.RestoreSession(api);
+            if (tried) await ConfirmAsync(api, attempt, session, () => true, true);
         }
-        catch
+        catch (Exception) { tried = true; }
+        if (Active(attempt, session))
         {
-            // ignored
+            _signIn.Finish(attempt);
+            if (tried) Common.AddToTeachingTipLists("暂时无法确认账号，仍可使用本地音乐。");
+            if (BaseFrame.Content == null) Common.NavigatePage(typeof(Welcome));
+            await HyPlayList.RestorePlaybackAsync();
         }
+        if (Common.PageBase != this) return;
+        try { LastFMManager.InitializeLastFMManager(); }
+        catch (Exception) { Common.AddToTeachingTipLists("Last.fm 暂时不可用。"); }
+    }
 
-        try
-        {
-            LastFMManager.InitializeLastFMManager();
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists("登录Last.FM登录失败", ex.Message);
-        }
+    internal async void OpenLogin()
+    {
+        if (Common.PageBase != this || Common.Logined || _loginOpen) return;
+        _signIn.Invalidate();
+        try { await DialogPreLoginHint.ShowAsync(); }
+        catch (Exception) { Common.AddToTeachingTipLists("请先关闭当前对话框。"); }
+    }
+
+    private void LoginHint(string text)
+    {
+        InfoBarLoginHint.IsOpen = true;
+        InfoBarLoginHint.Severity = InfoBarSeverity.Warning;
+        InfoBarLoginHint.Title = text;
+        InfoBarLoginHint.Message = "";
     }
 
     private async void ButtonLogin_OnClick(object sender, ContentDialogButtonClickEventArgs args)
     {
-        if (string.IsNullOrWhiteSpace(TextBoxAccount.Text) || string.IsNullOrWhiteSpace(TextBoxPassword.Password))
+        // Keep the dialog open for retries. Enter and the primary button share one attempt.
+        if (args != null) args.Cancel = true;
+        if (!_loginOpen || !DialogLogin.IsPrimaryButtonEnabled || LoginMethods.SelectedIndex != 0) return;
+        if (!AccountSession.TryAddress(TextBoxAccount.Text, out var address, out var country, out var byPhone))
         {
-            InfoBarLoginHint.IsOpen = true;
-            InfoBarLoginHint.Message = "用户名或密码不能为空";
+            LoginHint("请输入手机号或邮箱。国际号码请在区号后加空格。");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(TextBoxPassword.Password))
+        {
+            LoginHint("请输入密码。");
             return;
         }
 
         DialogLogin.IsPrimaryButtonEnabled = false;
-        DialogLogin.PrimaryButtonText = "登录中......";
+        DialogLogin.PrimaryButtonText = "登录中…";
+        var session = Common.AccountVersion;
+        var attempt = _signIn.Begin();
+        bool Current() => _loginOpen && LoginMethods.SelectedIndex == 0 && Active(attempt, session);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(attempt.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(25));
         try
         {
-            var queries = new Dictionary<string, object>();
-            var account = TextBoxAccount.Text;
-            var isPhone = Regex.Match(account, "^[0-9]+$").Success;
-            var contryCode = string.Empty;
-            if (account.StartsWith('+'))
+            var api = Common.CreateSessionApi();
+            var result = byPhone
+                ? await api.RequestAsync(NeteaseApis.LoginCellphoneApi, new LoginCellphoneRequest
+                {
+                    Cellphone = address, CountryCode = country ?? "86", Password = TextBoxPassword.Password
+                }, timeout.Token)
+                : await api.RequestAsync(NeteaseApis.LoginEmailApi, new LoginEmailRequest
+                {
+                    Email = address, Password = TextBoxPassword.Password
+                }, timeout.Token);
+            if (!Current()) return;
+            timeout.Token.ThrowIfCancellationRequested();
+            if (result.IsError || result.Value?.Code != 200)
             {
-                isPhone = true;
-                // get the string between '+' and ' '
-                contryCode = account.Substring(1, account.IndexOf(' ') - 1);
-                account = account.Substring(account.IndexOf(' ') + 1);
+                LoginHint("登录未成功，请检查账号或改用扫码登录。");
+                return;
             }
-            if (isPhone)
-            {
-
-                var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginCellphoneApi,
-                    new LoginCellphoneRequest() { Cellphone = account, CountryCode = string.IsNullOrEmpty(contryCode) ? null : contryCode, Password = TextBoxPassword.Password });
-                if (response.IsError)
-                {
-                    InfoBarLoginHint.IsOpen = true;
-                    InfoBarLoginHint.Title = "登录失败";
-                    DialogLogin.PrimaryButtonText = "登录";
-                    DialogLogin.IsPrimaryButtonEnabled = true;
-                    InfoBarLoginHint.Severity = InfoBarSeverity.Warning;
-                    InfoBarLoginHint.Message = "登录失败 " + response.Error.Message;
-                }
-                else
-                {
-                    await LoginDone();
-                }
-            }
-            else
-            {
-                var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginEmailApi,
-                    new LoginEmailRequest() { Email = account, Password = TextBoxPassword.Password });
-                if (response.IsError)
-                {
-                    InfoBarLoginHint.IsOpen = true;
-                    InfoBarLoginHint.Title = "登录失败";
-                    DialogLogin.PrimaryButtonText = "登录";
-                    DialogLogin.IsPrimaryButtonEnabled = true;
-                    InfoBarLoginHint.Severity = InfoBarSeverity.Warning;
-                    InfoBarLoginHint.Message = "登录失败 " + response.Error.Message;
-                }
-                else
-                {
-                    await LoginDone();
-                }
-            }
+            if (!await ConfirmAsync(api, attempt, session, Current) && Current())
+                LoginHint("暂时无法确认账号，请重新登录。");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            DialogLogin.IsPrimaryButtonEnabled = true;
-            InfoBarLoginHint.IsOpen = true;
-            InfoBarLoginHint.Severity = InfoBarSeverity.Error;
-            InfoBarLoginHint.Message = "登录失败 " + ex;
+            if (Current()) LoginHint("登录未完成，请检查网络后重试。");
+        }
+        finally
+        {
+            if (Current())
+            {
+                _signIn.Finish(attempt);
+                DialogLogin.IsPrimaryButtonEnabled = true;
+                DialogLogin.PrimaryButtonText = "登录";
+                TextBoxPassword.Password = "";
+            }
         }
     }
 
-    private void ButtonCloseLoginForm_Click(object sender, ContentDialogButtonClickEventArgs args)
+    private void ButtonCloseLoginForm_Click(object sender, ContentDialogButtonClickEventArgs args) => CancelSignIn();
+
+    private void NavViewBack() => Common.NavigateBack();
+
+    internal async Task<bool> ConfirmExternalAsync(NeteaseCloudMusicApiHandler candidate, Func<bool> stillVisible)
     {
-        DialogLogin.Hide();
-        NavViewBack();
+        if (!stillVisible() || Common.PageBase != this || Common.Logined) return false;
+        var session = Common.AccountVersion;
+        var attempt = _signIn.Begin();
+        try { return await ConfirmAsync(candidate, attempt, session, stillVisible); }
+        finally { _signIn.Finish(attempt); }
     }
 
-    private void NavViewBack()
+    private async Task<bool> ConfirmAsync(NeteaseCloudMusicApiHandler api, PlaybackRequests.Request attempt,
+        long session, Func<bool> stillVisible, bool startup = false)
     {
-        Common.NavigateBack();
-    }
-
-    public async Task<bool> LoginDone()
-    {
-        LoginStatusResponse LoginStatus;
-        try
-        {
-            var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginStatusApi);
-            if (result.IsError)
-            {
-                Common.AddToTeachingTipLists("登录失败", result.Error.Message);
-                return false;
-            }
-            LoginStatus = result.Value;
-        }
-        catch (Exception e)
-        {
-            Common.AddToTeachingTipLists(e.Message, (e.InnerException ?? new Exception()).Message);
+        var initial = BaseFrame.Content;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(attempt.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(startup ? 10 : 18));
+        var result = await api.RequestAsync(NeteaseApis.LoginStatusApi, timeout.Token);
+        if (timeout.IsCancellationRequested || !stillVisible() || !Active(attempt, session) || result.IsError)
             return false;
-        }
+        var status = result.Value;
+        var account = status?.Account;
+        if (account == null || !AccountSession.AcceptIdentity(status.Code, account.AnonymousUser,
+                account.Id, status.Profile?.UserId)) return false;
+        var profile = status.Profile?.MapToNcUser() ?? new NCUser();
+        profile.id = account.Id;
+        if (string.IsNullOrWhiteSpace(profile.name)) profile.name = "我的音乐";
+        if (!Uri.TryCreate(profile.avatar, UriKind.Absolute, out var avatar) ||
+            (avatar.Scheme != Uri.UriSchemeHttps && avatar.Scheme != Uri.UriSchemeHttp))
+            avatar = new Uri("ms-appx:///Assets/icon.png");
+        profile.avatar = avatar.AbsoluteUri;
 
-        if (LoginStatus.Account == null) return false;
-        InfoBarLoginHint.IsOpen = true;
-        InfoBarLoginHint.Title = "登录成功";
-        //存储Cookie
-        Common.Setting.SaveCookies();
-        if (LoginStatus.Profile != null)
-            Common.LoginedUser = LoginStatus.Profile.MapToNcUser();
-        else
-            Common.LoginedUser = new NCUser
-            {
-                avatar = "ms-appx:///Assets/icon.png",
-                id = LoginStatus.Account.Id,
-                name = LoginStatus.Account.UserName,
-                signature = "此账号未进行手机号验证, 请使用网易云音乐客户端登录后再继续操作"
-            };
-
-        Common.Logined = true;
-        NavItemLogin.Content = Common.LoginedUser.name;
-        NavItemLogin.Icon = new BitmapIcon
+        _signIn.Finish(attempt);
+        if (Common.PlaybackOwner != account.Id)
         {
-            UriSource = new Uri(Common.LoginedUser.avatar + "?param=" +
-                                                    StaticSource.PICSIZE_NAVITEM_USERAVATAR),
-            ShowAsMonochrome = false
-        };
-        InfoBarLoginHint.Severity = InfoBarSeverity.Success;
-        InfoBarLoginHint.Message = "欢迎 " + Common.LoginedUser.name;
-        DialogLogin.Hide();
-        //加载我喜欢的歌
+            HyPlayList.EndPlaybackSession();
+            Common.NavigationHistory.Clear();
+            BaseFrame.BackStack.Clear();
+            BaseFrame.ForwardStack.Clear();
+        }
+        Common.AdvanceAccount();
+        Common.NeteaseAPI = api;
+        Common.LoginedUser = profile;
+        Common.Logined = true;
+        _hints.Clear();
+        if (Common.BaseFrame?.Content is Search search) search.OnAccountChanged();
+        if ((!startup || api.Option.Cookies.Count > 0) && !Common.Setting.RememberSession(api))
+            Common.AddToTeachingTipLists("已登录，但会话未能保存。下次启动时需要重新登录。");
+        NavItemLogin.Content = profile.name;
+        NavItemLogin.Icon = new BitmapIcon { UriSource = avatar, ShowAsMonochrome = false };
+        if (_loginOpen) DialogLogin.Hide();
         _ = LoadMyLikelist();
         _ = LoadSongList();
-
-        // 执行签到操作
-        // DoDailySign();
-
-        // 播放信息记录
+        HyPlayList.OnMediaEnd -= Scrobble;
         HyPlayList.OnMediaEnd += Scrobble;
-
         HyPlayList.LoginDoneCall();
+        _ = HyPlayList.RestorePlaybackAsync();
         _ = ((App)Application.Current).InitializeJumpList();
-        NavMain.SelectedItem = NavItemLogin;
+        // A slow automatic login must leave a page the user already opened in place.
+        if (!startup || initial == null && BaseFrame.Content == null)
+        {
+            if (NavMain.SelectedItem == NavItemLogin) Common.NavigatePage(typeof(Me));
+            else NavMain.SelectedItem = NavItemLogin;
+        }
         return true;
     }
 
     public async void Scrobble(HyPlayItem item)
     {
         // 播放数据记录
-        if (item.ItemType != HyPlayItemType.Netease) return;
+        if (!Common.Logined || Common.PageBase != this || item?.ItemType != HyPlayItemType.Netease) return;
         try
         {
             await LastFMManager.ScrobbleAsync(item);
@@ -386,105 +456,109 @@ public sealed partial class BasePage : Page
         }
     }
 
-    private static async Task LoadMyLikelist()
+    internal static async Task LoadMyLikelist()
     {
+        var session = Common.AccountVersion;
+        var owner = Common.PlaybackOwner;
+        if (owner == "guest" || !Common.LikedSongs.BeginLoad(session)) return;
         try
         {
-            var js = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LikelistApi, new LikelistRequest() { Uid = Common.LoginedUser.id });
-            if (js.IsError)
+            var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LikelistApi, new LikelistRequest { Uid = owner });
+            if (session != Common.AccountVersion || owner != Common.PlaybackOwner) return;
+            if (response.IsError || !Common.LikedSongs.FinishLoad(session, response.Value?.TrackIds))
             {
-                Common.AddToTeachingTipLists("获取喜欢列表失败", js.Error.Message);
+                Common.AddToTeachingTipLists("获取喜欢列表失败", "可稍后点击红心重试。");
                 return;
             }
-            Common.LikedSongs = js.Value.TrackIds.ToList();
+            HyPlayList.RefreshLike();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (session == Common.AccountVersion) Common.AddToTeachingTipLists("喜欢列表暂时无法加载，请稍后重试。");
         }
+        finally { Common.LikedSongs.FinishLoad(session, null); }
     }
 
-    public async Task LoadSongList()
+    public Task LoadSongList() => RefreshDirectory(false);
+
+    private Task RefreshDirectory(bool refresh)
     {
-        //加载用户歌单
-        var nowitem = NavItemsMyList;
+        var session = Common.AccountVersion;
+        if (!refresh && _directorySession == session && _loadingDirectory?.IsCompleted == false)
+            return _loadingDirectory;
+        _directorySession = session;
+        return _loadingDirectory = ReadDirectory(session);
+    }
+
+    private async Task ReadDirectory(long session)
+    {
+        var account = Common.PlaybackOwner;
+        if (!MusicAtlasId.IsValid(account)) return;
+        var request = _directoryRequests.Begin();
+        bool Current() => !request.Token.IsCancellationRequested && Common.PageBase == this &&
+                          session == Common.AccountVersion && account == Common.PlaybackOwner;
         try
         {
-            var json = await Common.NeteaseAPI.RequestAsync(NeteaseApis.UserPlaylistApi,
-                                                        new UserPlaylistRequest() { Uid = Common.LoginedUser.id });
-            if (json.IsError)
+            var rows = await Api.GetPlaylistsAsync(account, request.Token);
+            if (!Current()) return;
+            var generation = _directoryGeneration + 1;
+            var mine = new List<NCPlayList>();
+            var created = new List<NavigationViewItem>();
+            var saved = new List<NavigationViewItem>();
+            var favorite = PlaylistDirectory.FavoriteId(rows
+                .Where(x => Api.RoleOf(account, x) == PlaylistDirectory.Role.Favorites).Select(x => x.Id));
+            foreach (var row in rows)
             {
-                Common.AddToTeachingTipLists("获取歌单列表失败", json.Error.Message);
-                return;
+                var role = Api.RoleOf(account, row);
+                var owned = role is PlaylistDirectory.Role.Created or PlaylistDirectory.Role.Favorites;
+                if (owned) mine.Add(row.MapToNCPlayList());
+                if (row.Id == favorite) continue;
+                var item = new NavigationViewItem
+                {
+                    Icon = new FontIcon { Glyph = row.Privacy == 0 || !owned ? "\uE142" : "\uE72E" },
+                    Content = row.Name ?? "未命名歌单",
+                    Tag = "Playlist" + row.Id,
+                    IsRightTapEnabled = role is PlaylistDirectory.Role.Created or PlaylistDirectory.Role.Saved
+                };
+                if (owned && row.Privacy == 0)
+                    item.Icon.Foreground = new SolidColorBrush(Color.FromArgb(255, 211, 39, 100));
+                if (item.IsRightTapEnabled)
+                {
+                    item.RightTapped += (sender, args) =>
+                    {
+                        if (_editingPlaylist || Common.PageBase != this || session != Common.AccountVersion ||
+                            generation != _directoryGeneration) return;
+                        _directoryAction = new DirectoryAction
+                        {
+                            Id = row.Id, Name = row.Name ?? "未命名歌单", Session = session,
+                            Role = role, IsPrivate = row.Privacy != 0
+                        };
+                        ItemPublicPlayList.Visibility = owned && row.Privacy != 0 ? Visibility.Visible : Visibility.Collapsed;
+                        ItemDelPlayList.Text = owned ? "删除此歌单" : "取消收藏";
+                        PlaylistFlyout.ShowAt((FrameworkElement)sender);
+                        args.Handled = true;
+                    };
+                }
+                (owned ? created : saved).Add(item);
             }
-
+            if (!Current()) return;
+            _directoryGeneration = generation;
+            _directoryAction = null;
+            Common.MySongLists.Clear();
+            Common.MySongLists.AddRange(mine);
+            Common.LikedPlaylistId = favorite;
             NavItemsLikeList.MenuItems.Clear();
             NavItemsMyList.MenuItems.Clear();
-            NavItemsLikeList.Visibility = Visibility.Visible;
-            NavItemsAddPlaylist.Visibility = Visibility.Visible;
-            NavItemsMyList.Visibility = Visibility.Visible;
-            NavItemsMyLovedPlaylist.Visibility = Visibility.Visible;
-            Common.MySongLists.Clear();
-            var isliked = false;
-            foreach (var jToken in json.Value.Playlists)
-                if (jToken.Subscribed)
-                {
-                    var item = new NavigationViewItem
-                    {
-                        Content = jToken.Name,
-                        Tag = "Playlist" + jToken.Id,
-                        IsRightTapEnabled = true,
-                        Icon = new FontIcon
-                        {
-                            Glyph = "\uE142"
-                        }
-                    };
-                    item.RightTapped += (_, __) =>
-                    {
-                        nowplid = jToken.Id;
-                        ItemPublicPlayList.Visibility = Visibility.Collapsed;
-                        PlaylistFlyout.ShowAt((FrameworkElement)_);
-                    };
-                    NavItemsLikeList.MenuItems.Add(item);
-                }
-                else
-                {
-                    Common.MySongLists.Add(jToken.MapToNCPlayList());
-                    if (!isliked)
-                    {
-                        isliked = true;
-                        continue;
-                    }
-
-                    var item = new NavigationViewItem
-                    {
-                        Icon = new FontIcon
-                        {
-                            Glyph = jToken.Privacy == 0 ? "\uE142" : "\uE72E"
-                        },
-                        Content = jToken.Name,
-                        Tag = "Playlist" + jToken.Id,
-                        IsRightTapEnabled = true
-                    };
-                    if (jToken.Privacy == 0)
-                        item.Icon.Foreground = new SolidColorBrush(Color.FromArgb(255, 211, 39, 100));
-
-                    item.RightTapped += (_, __) =>
-                    {
-                        nowplid = jToken.Id.ToString();
-                        ItemPublicPlayList.Visibility = jToken.Privacy == 0
-                            ? Visibility.Collapsed
-                            : Visibility.Visible;
-                        PlaylistFlyout.ShowAt((FrameworkElement)_);
-                    };
-                    NavItemsMyList.MenuItems.Add(item);
-                }
-
+            foreach (var item in created) NavItemsMyList.MenuItems.Add(item);
+            foreach (var item in saved) NavItemsLikeList.MenuItems.Add(item);
+            NavItemsLikeList.Visibility = NavItemsAddPlaylist.Visibility = NavItemsMyList.Visibility = Visibility.Visible;
+            NavItemsMyLovedPlaylist.Visibility = favorite != null ? Visibility.Visible : Visibility.Collapsed;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (Current()) Common.AddToTeachingTipLists("歌单目录未能完整加载，请稍后刷新。");
         }
+        finally { _directoryRequests.Finish(request); }
     }
 
     private async void NavMain_OnSelectionChanged(NavigationView sender,
@@ -494,12 +568,11 @@ public sealed partial class BasePage : Page
         var nowitem = sender.SelectedItem as NavigationViewItem;
         if (Common.NavigationHistory.Count > 1)
             NavMain.IsBackEnabled = true;
-        if (nowitem.Tag is null) return;
+        if (nowitem?.Tag is null) return;
 
         if (nowitem.Tag.ToString() == "PageMe" && !Common.Logined)
         {
-            Common.NeteaseAPI?.Option.Cookies.Clear();//清一遍Cookie防止出错
-            await DialogPreLoginHint.ShowAsync();
+            OpenLogin();
             return;
         }
 
@@ -525,8 +598,7 @@ public sealed partial class BasePage : Page
 
         if (nowitem.Tag.ToString() == "SonglistMyLike")
         {
-            Common.NavigatePage(typeof(SongListDetail), Common.MySongLists[0].plid,
-                                new EntranceNavigationTransitionInfo());
+            await Common.OpenLikedSongsAsync();
             return;
         }
 
@@ -614,83 +686,65 @@ public sealed partial class BasePage : Page
 
     private void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if ((sender as Pivot).SelectedIndex == 1)
-            LoadQr(null, null);
-        else
-            InfoBarLoginHint.Title = "登录代表你同意相关条款";
+        if (!_loginOpen) return;
+        CancelSignIn();
+        InfoBarLoginHint.IsOpen = false;
+        if (LoginMethods.SelectedIndex == 1) LoadQr(null, null);
     }
 
-    private async void LoadQr(object sender, TappedRoutedEventArgs tappedRoutedEventArgs)
+    private async void LoadQr(object sender, TappedRoutedEventArgs e)
     {
+        if (e != null) e.Handled = true;
+        if (!_loginOpen || LoginMethods.SelectedIndex != 1) return;
+        var attempt = _signIn.Begin();
+        var session = Common.AccountVersion;
+        bool Current() => _loginOpen && LoginMethods.SelectedIndex == 1 && !Common.Logined && Active(attempt, session);
         try
         {
-            var key = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginQrCodeUnikeyApi, new LoginQrCodeUnikeyRequest());
-            if (key.IsError)
+            while (Current())
             {
-                Common.AddToTeachingTipLists("获取UniKey失败", key.Error.Message);
-                return;
-            }
-            _ = ReFreshQr(key.Value.Unikey);
-            nowqrkey = key.Value.Unikey;
-            while (!Common.Logined && nowqrkey == key.Value.Unikey)
-            {
-                var res = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginQrCodeCheckApi,
-                                                           new LoginQrCodeCheckRequest() { Unikey = key.Value.Unikey });
-                if (res.Value.Code == 800)
+                var api = Common.CreateSessionApi();
+                InfoBarLoginHint.IsOpen = true;
+                InfoBarLoginHint.Severity = InfoBarSeverity.Informational;
+                InfoBarLoginHint.Title = "正在获取二维码…";
+                InfoBarLoginHint.Message = "";
+                QrContainer.Source = null;
+                using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(attempt.Token);
+                lifetime.CancelAfter(TimeSpan.FromMinutes(3));
+                var key = await api.RequestAsync(NeteaseApis.LoginQrCodeUnikeyApi,
+                    new LoginQrCodeUnikeyRequest(), lifetime.Token);
+                if (!Current()) return;
+                if (key.IsError || string.IsNullOrEmpty(key.Value?.Unikey)) throw new InvalidOperationException();
+                nowqrkey = key.Value.Unikey;
+                await ReFreshQr(nowqrkey);
+                while (Current() && nowqrkey == key.Value.Unikey)
                 {
-                    key = await Common.NeteaseAPI.RequestAsync(NeteaseApis.LoginQrCodeUnikeyApi, new LoginQrCodeUnikeyRequest());
-                    if (key.IsError)
+                    var response = await api.RequestAsync(NeteaseApis.LoginQrCodeCheckApi,
+                        new LoginQrCodeCheckRequest { Unikey = nowqrkey }, lifetime.Token);
+                    if (!Current()) return;
+                    lifetime.Token.ThrowIfCancellationRequested();
+                    if (response.IsError || response.Value == null) throw new InvalidOperationException();
+                    var code = response.Value.Code;
+                    if (code == 800) break;
+                    if (code == 803)
                     {
-                        Common.AddToTeachingTipLists("获取UniKey失败", key.Error.Message);
+                        InfoBarLoginHint.Title = "正在确认账号…";
+                        if (!await ConfirmAsync(api, attempt, session, Current) && Current())
+                            LoginHint("未能确认账号，请点击二维码重试。");
                         return;
                     }
-                    try
-                    {
-                        _ = ReFreshQr(key.Value.Unikey);
-                    }
-                    catch (Exception ex)
-                    {
-                        Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-                    }
+                    if (code != 801 && code != 802) throw new InvalidOperationException();
+                    InfoBarLoginHint.Title = code == 802 ? "请在手机上授权登录" : "请扫描上方二维码登录";
+                    await Task.Delay(2000, lifetime.Token);
                 }
-                else if (res.Value.Code == 801)
-                {
-                    if (!InfoBarLoginHint.IsOpen)
-                    {
-                        InfoBarLoginHint.IsOpen = true;
-                    }
-
-                    InfoBarLoginHint.Title = "请扫描上方二维码登录";
-                }
-                else if (res.Value.Code == 803)
-                {
-                    if (!InfoBarLoginHint.IsOpen)
-                    {
-                        InfoBarLoginHint.IsOpen = true;
-                    }
-
-                    InfoBarLoginHint.Title = "登录成功";
-                    DialogLogin.PrimaryButtonText = "登录成功";
-                    await LoginDone();
-                    break;
-                }
-                else if (res.Value.Code == 802)
-                {
-                    if (!InfoBarLoginHint.IsOpen)
-                    {
-                        InfoBarLoginHint.IsOpen = true;
-                    }
-
-                    InfoBarLoginHint.Title = "请在手机上授权登录";
-                }
-
-                await Task.Delay(2000);
+                if (Current()) await Task.Delay(1000, attempt.Token);
             }
         }
-        catch
+        catch (Exception)
         {
-            InfoBarLoginHint.Title = "请点击二维码刷新";
+            if (Current()) LoginHint("二维码暂时不可用，请点击刷新。");
         }
+        finally { _signIn.Finish(attempt); }
     }
 
     private async Task ReFreshQr(string key)
@@ -711,6 +765,7 @@ public sealed partial class BasePage : Page
             }
 
             await img.SetSourceAsync(stream);
+            if (key != nowqrkey || Common.PageBase != this) return;
             QrContainer.Source = img;
         }
 
@@ -719,8 +774,10 @@ public sealed partial class BasePage : Page
 
     private void ThirdPartyLogin_Click(object sender, RoutedEventArgs e)
     {
+        if (!_loginOpen || (sender as Button)?.Tag is not string provider) return;
+        _externalLogin = provider;
+        CancelSignIn();
         DialogLogin.Hide();
-        BaseFrame.Navigate(typeof(ThirdPartyLogin), (sender as Button).Tag.ToString());
     }
 
     private void NavigationViewItem_Tapped(object sender, TappedRoutedEventArgs tappedRoutedEventArgs)
@@ -729,15 +786,22 @@ public sealed partial class BasePage : Page
     }
 
 
+    private readonly SearchHints _hints = new();
+
     private void AutoSuggestBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        Common.NavigatePage(typeof(Search), sender.Text, new EntranceNavigationTransitionInfo());
+        _hints.Clear();
+        sender.ItemsSource = null;
+        var term = (args.ChosenSuggestion as string ?? args.QueryText)?.Trim();
+        if (!string.IsNullOrEmpty(term))
+            Common.NavigatePage(typeof(Search), term, new EntranceNavigationTransitionInfo());
     }
 
     private void SearchAutoSuggestBox_OnSuggestionChosen(AutoSuggestBox sender,
                                                          AutoSuggestBoxSuggestionChosenEventArgs args)
     {
-        sender.Text = (string)args.SelectedItem;
+        _hints.Clear();
+        if (args.SelectedItem is string selected) sender.Text = selected;
     }
 
 
@@ -768,47 +832,65 @@ public sealed partial class BasePage : Page
             AppTitleBar.Margin = new Thickness(expandedIndent, currMargin.Top, currMargin.Right, currMargin.Bottom);
     }
 
-    private async void ItemPublicPlayList_Click(object sender, RoutedEventArgs e)
+    private async void ItemPublicPlayList_Click(object sender, RoutedEventArgs e) => await EditDirectory(true);
+    private async void ItemDelPlayList_Click(object sender, RoutedEventArgs e) => await EditDirectory(false);
+
+    private async Task EditDirectory(bool requestPublic)
     {
+        var action = _directoryAction;
+        if (action == null || _editingPlaylist || !MusicAtlasId.IsValid(action.Id) ||
+            action.Session != Common.AccountVersion || action.Id == Common.LikedPlaylistId) return;
+        var command = PlaylistDirectory.ActionFor(action.Role, requestPublic, action.IsPrivate);
+        if (command == PlaylistDirectory.Command.None) return;
+        var title = command == PlaylistDirectory.Command.MakePublic ? "公开歌单" :
+            command == PlaylistDirectory.Command.Delete ? "删除歌单" : "取消收藏";
+        bool Current() => action.Session == Common.AccountVersion && ReferenceEquals(action, _directoryAction) &&
+                          Common.PageBase == this;
+        _editingPlaylist = true;
         try
         {
-            var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistPrivacyApi,
-                                             new PlaylistPrivacyRequest() { Id = nowplid });
-            if (result.IsError)
+            var confirm = new ContentDialog
             {
-                Common.AddToTeachingTipLists("公开歌单失败", result.Error.Message);
-                return;
-            }
-
-            Common.AddToTeachingTipLists("成功公开歌单");
-            _ = LoadSongList();
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists("公开歌单失败", ex.Message);
-        }
-    }
-
-    private async void ItemDelPlayList_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var json = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistDeleteApi,
-                                             new PlaylistDeleteRequest() { Id = nowplid });
-            if (json.IsError)
+                Title = title,
+                Content = $"确定要{title}《{action.Name}》吗？",
+                PrimaryButtonText = title,
+                CloseButtonText = "返回",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await confirm.ShowAsync() != ContentDialogResult.Primary || !Current()) return;
+            bool success;
+            if (command == PlaylistDirectory.Command.MakePublic)
             {
-                Common.AddToTeachingTipLists("删除失败", json.Error.Message);
-                return;
+                var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistPrivacyApi,
+                    new PlaylistPrivacyRequest { Id = action.Id });
+                success = response.IsSuccess && response.Value?.Code == 200;
             }
-            Common.AddToTeachingTipLists("成功删除");
-            _ = LoadSongList();
+            else if (command == PlaylistDirectory.Command.Delete)
+            {
+                var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistDeleteApi,
+                    new PlaylistDeleteRequest { Id = action.Id });
+                success = response.IsSuccess && response.Value?.Code == 200;
+            }
+            else
+            {
+                var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistSubscribeApi,
+                    new PlaylistSubscribeRequest { PlaylistId = action.Id, IsSubscribe = false });
+                success = response.IsSuccess && response.Value?.Code == 200;
+            }
+            if (!Current()) return;
+            if (!success) Common.AddToTeachingTipLists(title + "失败，请稍后重试。");
+            else
+            {
+                Common.AddToTeachingTipLists(title + "成功。");
+                await RefreshDirectory(true);
+            }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Common.AddToTeachingTipLists("删除失败", ex.Message);
+            if (Current()) Common.AddToTeachingTipLists(title + "结果未确认，请刷新目录。");
         }
+        finally { _editingPlaylist = false; }
     }
-
 
     private void TheTeachingTip_OnCloseButtonClick(TeachingTip sender, object args)
     {
@@ -818,34 +900,12 @@ public sealed partial class BasePage : Page
 
     private void SearchAutoSuggestBox_LostFocus(object sender, RoutedEventArgs e)
     {
+        _hints.Clear();
         ((AutoSuggestBox)sender).ItemsSource = null;
     }
 
-    private async void SearchAutoSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        if (string.IsNullOrEmpty(sender.Text))
-        {
-            sender.ItemsSource = null;
-            return;
-        }
-
-        try
-        {
-            var json = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SearchSuggestionApi,
-                                                        new SearchSuggestionRequest() { Keyword = sender.Text });
-            if (json.IsError)
-            {
-                Common.AddToTeachingTipLists("获取推荐词失败", json.Error.Message);
-                return;
-            }
-            sender.ItemsSource = json.Value.Result.AllMatch.Select(t => t.Keyword).ToList();
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-    }
+    private async void SearchAutoSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) =>
+        await Search.UpdateHintsAsync(sender, args, _hints);
 
     private Visibility SetVisiblePreview(int updateSource)
     {
@@ -856,8 +916,17 @@ public sealed partial class BasePage : Page
     {
         _ = Common.Invoke(() =>
         {
-            if (item.PlayItem != null)
+            if (item?.PlayItem == null)
             {
+                if (HyPlayList.NowPlayingItem?.PlayItem != null) return;
+                NavItemSongName.Text = "";
+                NavItemArtist.Text = "";
+                NavItemImageSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
+            }
+            else
+            {
+                if (!ReferenceEquals(item, HyPlayList.NowPlayingItem)) return;
+                if (HyPlayList.CoverBuffer == null) NavItemImageSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
                 NavItemSongName.Text = item.PlayItem.Name;
                 NavItemArtist.Text = item.PlayItem.ArtistString;
             }
@@ -866,7 +935,7 @@ public sealed partial class BasePage : Page
 
     public async Task RefreshNavItemCover(int hashCode, IBuffer coverStream)
     {
-        if (HyPlayList.CoverStream.Size == 0) return;
+        if (coverStream == null || coverStream.Length == 0 || hashCode != HyPlayList.NowPlayingHashCode) return;
         await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
         {
             using var stream = new InMemoryRandomAccessStream();
@@ -926,45 +995,4 @@ public sealed partial class BasePage : Page
         );
     }
 
-    private void BtnApiAddParamClick(object sender, RoutedEventArgs e)
-    {
-        _ = Launcher.LaunchUriAsync(new Uri("https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E-%60ApiAdditionalParameter%60"));
-        Common.NavigatePage(typeof(TestPage));
-    }
-
-    private void ButtonPreLoginPrimary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
-    {
-        DialogPreLoginHint.Hide();
-        DialogLogin.ShowAsync();
-    }
-
-    private async void BtnRamdomDeviceIdClick(object sender, RoutedEventArgs e)
-    {
-        Common.NeteaseAPI!.Option.Cookies.Clear();
-        Common.NeteaseAPI.Option.AdditionalParameters.Headers.Clear();
-        Common.Setting.SaveCookies();
-        var uri = new System.Uri("ms-appx:///Assets/deviceid.txt");
-        var storagefile = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(uri);
-        var lines = await Windows.Storage.FileIO.ReadLinesAsync(storagefile);
-        var idx = new Random().Next(lines.Count - 1);
-        var deviceId = lines[idx];
-        Common.NeteaseAPI.Option.AdditionalParameters.Headers["deviceId"] = deviceId;
-        Common.NeteaseAPI.Option.AdditionalParameters.Cookies["deviceId"] = deviceId;
-        Common.Setting.ApiAdditionalParameters = Common.NeteaseAPI.Option.AdditionalParameters;
-        var rst = await Common.NeteaseAPI!.RequestAsync(NeteaseApis.RegisterAnounymousApi, new RegisterAnounymousRequest()
-        {
-            DeviceId = deviceId
-        });
-        if (rst.IsError)
-        {
-            Common.AddToTeachingTipLists("随机设备ID注册失败", "获取失败: " + rst.Error.Message);
-            return;
-        }
-        else
-        {
-            Common.AddToTeachingTipLists("随机设备ID可用", "当前设备ID: " + deviceId);
-        }
-
-        ButtonPreLoginPrimary_Click(null, null);
-    }
 }

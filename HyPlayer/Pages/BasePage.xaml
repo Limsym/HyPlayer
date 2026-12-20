@@ -355,7 +355,7 @@
                         <RowDefinition />
                     </Grid.RowDefinitions>
                     <controls1:PivotView>
-                        <controls1:PivotEx SelectionChanged="Pivot_SelectionChanged">
+                        <controls1:PivotEx x:Name="LoginMethods" SelectionChanged="Pivot_SelectionChanged">
                             <PivotItem Header="密码登录">
                                 <Grid Margin="0,48,0,0">
                                     <StackPanel Orientation="Vertical" Spacing="12">
@@ -377,7 +377,7 @@
                                     </StackPanel>
                                 </Grid>
                             </PivotItem>
-                            <PivotItem Header="扫码登录" Tapped="LoadQr">
+                            <PivotItem Header="扫码登录">
                                 <Grid Margin="0,36,0,0">
                                     <Image
                                         x:Name="QrContainer"
@@ -482,23 +482,14 @@
         <ContentDialog
             x:Name="DialogPreLoginHint"
             x:FieldModifier="public"
-            PrimaryButtonClick="ButtonPreLoginPrimary_Click"
+            Title="登录网易云音乐"
             CloseButtonText="取消"
             PrimaryButtonStyle="{StaticResource AccentButtonStyle}"
             PrimaryButtonText="继续登录">
-            
-            <StackPanel Orientation="Vertical">
-                <TextBlock>由于网易云音乐登录风控加强, 现无法通过正常途径登录</TextBlock>
-                <TextBlock>我们提供以下手段缓解:</TextBlock>
-                <controls:DockPanel LastChildFill="True">
-                    <HyperlinkButton controls:DockPanel.Dock="Right" Click="BtnApiAddParamClick">查看教程</HyperlinkButton>
-                    <TextBlock >抓取官方客户端登录信息 (稳定)</TextBlock>
-                </controls:DockPanel>
-                <controls:DockPanel LastChildFill="True">
-                    <HyperlinkButton controls:DockPanel.Dock="Right"  Click="BtnRamdomDeviceIdClick">立即生成</HyperlinkButton>
-                    <TextBlock>生成随机设备信息 (快捷)</TextBlock>
-                </controls:DockPanel>
-                <TextBlock>请在缓解后后使用扫码登录</TextBlock>
+            <StackPanel Spacing="12">
+                <TextBlock Text="登录后可以查看自己的歌单和喜欢的音乐。播放范围由当前账号的权限决定。" TextWrapping="Wrap" />
+                <TextBlock Text="可使用扫码、密码或第三方授权。请只登录自己的账号。退出后，本机保留个人分类。" TextWrapping="Wrap" />
+                <TextBlock Text="暂时无法登录时，仍可使用本地音乐。" TextWrapping="Wrap" />
             </StackPanel>
         </ContentDialog>
         <VisualStateManager.VisualStateGroups>

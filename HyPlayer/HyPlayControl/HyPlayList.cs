@@ -15,6 +15,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
+using SemaphoreSlim = System.Threading.SemaphoreSlim;
+using Interlocked = System.Threading.Interlocked;
 using System.Threading.Tasks;
 using System.Timers;
 using Windows.Devices.Enumeration;
@@ -23,29 +25,24 @@ using Windows.Graphics.Imaging;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
-using Windows.Networking.BackgroundTransfer;
 using Windows.Storage;
-using Windows.Storage.AccessCache;
 using Windows.Storage.FileProperties;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
-using Windows.UI;
 using Windows.UI.Notifications;
-using Windows.UI.Xaml.Media;
 using HyPlayer.NeteaseApi.ApiContracts.Album;
 using HyPlayer.NeteaseApi.ApiContracts.Artist;
 using HyPlayer.NeteaseApi.ApiContracts.DjChannel;
 using HyPlayer.NeteaseApi.ApiContracts.Playlist;
 using HyPlayer.NeteaseApi.ApiContracts.Song;
 using Buffer = Windows.Storage.Streams.Buffer;
-using File = TagLib.File;
 using LrcConverter = ALRC.Converters.LrcConverter;
 
 #endregion
 
 namespace HyPlayer.HyPlayControl;
 
-public static class HyPlayList
+public static partial class HyPlayList
 {
     public delegate void LoginDoneEvent();
 
@@ -104,8 +101,6 @@ public static class HyPlayList
     public static MediaPlayer Player;
     public static SystemMediaTransportControls MediaSystemControls;
     private static SystemMediaTransportControlsDisplayUpdater _controlsDisplayUpdater;
-    private static readonly BackgroundDownloader Downloader = new();
-    private static Dictionary<HyPlayItem, DownloadOperation> DownloadOperations = new();
     public static InMemoryRandomAccessStream CoverStream = new InMemoryRandomAccessStream();
     public static IBuffer CoverBuffer;
 
@@ -113,29 +108,57 @@ public static class HyPlayList
         RandomAccessStreamReference.CreateFromStream(CoverStream);
 
     public static int NowPlayingHashCode = 0;
+    private static int _presentationGeneration;
+
+    private static void ClearPresentation(bool loading)
+    {
+        NowPlayingHashCode = 0;
+        LyricPos = 0;
+        LyricInfo = new LyricInfo();
+        if (loading) LyricInfo.Lyrics.Add(SongLyric.LoadingLyric);
+        CoverBuffer = null;
+        var old = CoverStream;
+        CoverStream = new InMemoryRandomAccessStream();
+        CoverStreamReference = RandomAccessStreamReference.CreateFromStream(CoverStream);
+        try { old?.Dispose(); } catch (Exception) { }
+        try
+        {
+            _controlsDisplayUpdater?.ClearAll();
+            _controlsDisplayUpdater?.Update();
+        }
+        catch (Exception) { }
+    }
     private static InMemoryRandomAccessStream _ncmPlayableStream = new();
     private static string _ncmPlayableStreamMIMEType = string.Empty;
     private static MediaSource _mediaSource;
-    private static Task _playerLoaderTask;
-    private static HyPlayItem _requestedItem;
-    private static int _songIsWaitingForLoadCount = 0;
+    private static readonly SemaphoreSlim LoaderGate = new(1, 1);
+    private static readonly Random QueueRandom = new();
+    private static readonly PlaybackFailures Failures = new();
+    private static readonly PlaybackRequests Loads = new();
+    private static long _seekVersion;
 
     public static int LyricPos;
 
     public static string PlaySourceId;
     private static double _playerOutgoingVolume;
 
-    //Fade
-    private static DateTime FadeStartTime;
-    public static bool AutoFadeProcessing;
-    private static double FadeLastVolume = 1;
-    private static double FadeVolume = 1;
-    public static double AdvFadeVolume = 1;
-    public static bool FadeProcessStatus = false;
-    public static bool AdvFadeProcessStatus = false;
-    public static bool UserRequestedChangingSong = false;
-    public static FadeInOutState CurrentFadeInOutState;
-    private static bool OnlyFadeOutVolume = false;
+    private static PlaybackControls Transport;
+    private static PlaybackFade Fade => Transport.Fade;
+    public static bool FadeProcessStatus => Fade.Moving;
+    public static bool AutoFadeProcessing => Fade.Automatic;
+    public static FadeInOutState CurrentFadeInOutState => Fade.Rising ? FadeInOutState.FadeIn : FadeInOutState.FadeOut;
+    internal static bool CanPause => Transport?.CanPause == true;
+    internal static bool Preparing => Loads.Loading && Player?.Source == null;
+
+    private static void PauseSelection()
+    {
+        if (Player.Source != null || NowPlaying < 0 || NowPlaying >= List.Count) return;
+        var item = List[NowPlaying];
+        if (!ReferenceEquals(item, _resumeItem)) _resumePosition = TimeSpan.Zero;
+        _resumeItem = item;
+        ClearPresentation(false);
+        OnSelectionPreview?.Invoke(item);
+    }
 
     public enum FadeInOutState
     {
@@ -160,24 +183,18 @@ public static class HyPlayList
         AdvFadeOut = 6
     }
 
-    private static bool FadeReveserd = false;
-    public static bool FadeLocked = false;
-    private static double FadeTime;
-
     public static double PlayerOutgoingVolume
     {
         get => _playerOutgoingVolume;
         set
         {
-            _playerOutgoingVolume = value;
-            Common.Setting.Volume = (int)(value * 100);
+            _playerOutgoingVolume = PlaybackFade.Unit(value);
+            Common.Setting.Volume = (int)(_playerOutgoingVolume * 100);
             OnVolumeChange?.Invoke(_playerOutgoingVolume);
             VolumeChangeProcess();
         }
     }
 
-    public static bool LockSeeking = false;
-    public static bool PlaybackErrorHandling = false;
 
     /*********        基本       ********/
     public static PlayMode NowPlayType
@@ -185,10 +202,9 @@ public static class HyPlayList
         private set
         {
             Common.Setting.songRollType = (int)value;
-            OnPlayModeChanged?.Invoke(value);
         }
 
-        get => (PlayMode)Common.Setting.songRollType;
+        get => Common.IsInFm ? PlayMode.DefaultRoll : (PlayMode)Common.Setting.songRollType;
     }
 
     public static bool IsPlaying => Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
@@ -200,12 +216,12 @@ public static class HyPlayList
     {
         get
         {
-            if (_mediaSource != null && _mediaSource.IsOpen)
-            {
-                return _mediaSource.CustomProperties["nowPlayingItem"] as HyPlayItem;
-            }
+            var source = _mediaSource;
+            if (source != null && ReferenceEquals(Player?.Source, source) && source.IsOpen &&
+                source.CustomProperties.TryGetValue("nowPlayingItem", out var current) && current is HyPlayItem playing)
+                return playing;
 
-            if (List.Count <= NowPlaying || NowPlaying == -1)
+            if (List.Count <= NowPlaying || NowPlaying < 0)
                 return new HyPlayItem { ItemType = HyPlayItemType.Netease };
             return List[NowPlaying];
         }
@@ -248,9 +264,10 @@ public static class HyPlayList
     {
         Player = new MediaPlayer
         {
-            AutoPlay = true,
+            AutoPlay = false,
             IsLoopingEnabled = false
         };
+        Transport = new PlaybackControls(Player, Loads, () => _playerOutgoingVolume);
         MediaSystemControls = SystemMediaTransportControls.GetForCurrentView();
         _controlsDisplayUpdater = MediaSystemControls.DisplayUpdater;
         Player.CommandManager.IsEnabled = Common.Setting.ancientSMTC;
@@ -261,8 +278,9 @@ public static class HyPlayList
         MediaSystemControls.IsEnabled = true;
         MediaSystemControls.ButtonPressed += SystemControls_ButtonPressed;
         MediaSystemControls.PlaybackStatus = MediaPlaybackStatus.Closed;
+        Player.MediaOpened += OnResumeMediaOpened;
         Player.MediaEnded += Player_MediaEnded;
-        Player.CurrentStateChanged += Player_CurrentStateChanged;
+        Player.PlaybackSession.PlaybackStateChanged += Player_CurrentStateChanged;
         //Player.VolumeChanged += Player_VolumeChanged;
         Player.PlaybackSession.PositionChanged += PlaybackSession_PositionChanged;
         if (Common.Setting.progressInSMTC)
@@ -273,7 +291,11 @@ public static class HyPlayList
 
         Player.MediaFailed += PlayerOnMediaFailed;
         Player.SourceChanged += Player_SourceChanged;
-        SecTimer.Elapsed += (sender, args) => _ = Common.Invoke(() => OnTimerTicked?.Invoke());
+        SecTimer.Elapsed += (sender, args) =>
+        {
+            if (Common.IsInBackground) CheckpointTick();
+            else _ = Common.Invoke(() => OnTimerTicked?.Invoke());
+        };
         SecTimer.Start();
         if (Common.Setting.highPreciseLyricTimer)
         {
@@ -281,7 +303,8 @@ public static class HyPlayList
             highTimer.Start();
         }
 
-        HistoryManagement.InitializeHistoryTrack();
+        OnTimerTicked -= CheckpointTick;
+        OnTimerTicked += CheckpointTick;
         if (!Common.Setting.EnableAudioGain) AudioEffectsProperties["AudioGain_Disabled"] = true;
         Player.AddAudioEffect(typeof(AudioGainEffect).FullName, true, AudioEffectsProperties);
         Common.IsInFm = false;
@@ -289,9 +312,17 @@ public static class HyPlayList
 
     public static void Seek(TimeSpan targetTimeSpan)
     {
-        if (LockSeeking) return;
-        Player.PlaybackSession.Position = targetTimeSpan;
-        OnManualSeek?.Invoke(targetTimeSpan);
+        Interlocked.Increment(ref _seekVersion);
+        Transport.CancelTail();
+        if (Player.Source == null && _resumeItem != null && ReferenceEquals(_resumeItem, NowPlayingItem))
+        {
+            _resumePosition = PlaybackOrder.ClampSeek(targetTimeSpan, TimeSpan.FromMilliseconds(_resumeItem.PlayItem.LengthInMilliseconds));
+            OnManualSeek?.Invoke(_resumePosition);
+            return;
+        }
+        var position = PlaybackOrder.ClampSeek(targetTimeSpan, Player.PlaybackSession.NaturalDuration);
+        Player.PlaybackSession.Position = position;
+        OnManualSeek?.Invoke(position);
     }
 
     public static void FireLyricColorChangeEvent()
@@ -326,7 +357,7 @@ public static class HyPlayList
         {
             if (Common.Setting.shuffleNoRepeating)
             {
-                CreateShufflePlayLists(NowPlayingItem.PlayItem.Id);
+                CreateShufflePlayLists(NowPlayingItem?.PlayItem?.Id ?? "-1");
             }
             else
             {
@@ -339,6 +370,12 @@ public static class HyPlayList
             ShuffleList.Clear();
         }
 
+        if (playMode != PlayMode.Shuffled || !Common.Setting.shuffleNoRepeating)
+        {
+            ShufflingIndex = -1;
+            QueueChanged();
+            _ = Common.Invoke(() => OnPlayListAddDone?.Invoke());
+        }
         OnPlayModeChanged?.Invoke(playMode);
     }
 
@@ -348,46 +385,73 @@ public static class HyPlayList
     }
 
 
-    private static void PlayerOnMediaFailed(string reason)
+    private sealed class TrialOnlyException : InvalidOperationException
     {
-        Common.ErrorMessageList.Add($"歌曲播放失败: {NowPlayingItem.PlayItem.Name}\n{reason}");
-        Common.AddToTeachingTipLists($"播放失败 切到下一曲 \n 歌曲: {NowPlayingItem.PlayItem.Name}\n{reason}");
-        SongMoveNext();
+        public TrialOnlyException() : base("当前歌曲仅提供试听。") { }
+    }
+
+    private static void ReportPlaybackFailure(HyPlayItem item, string reason, bool canAdvance)
+    {
+        if (NowPlaying < 0 || NowPlaying >= List.Count || !ReferenceEquals(List[NowPlaying], item)) return;
+        var title = item?.PlayItem?.Name ?? "当前歌曲";
+        var current = NowPlaying;
+        var shuffled = ShufflingIndex;
+        var move = false;
+        if (canAdvance && NowPlayType != PlayMode.SinglePlay && List.Count > 1)
+        {
+            MoveSongPointer(true);
+            move = Failures.MayAdvance(current, NowPlaying, List.Count);
+            if (!move) { NowPlaying = current; ShufflingIndex = shuffled; }
+        }
+        Common.ErrorMessageList.Add($"歌曲播放失败: {title}\n{reason}");
+        Common.AddToTeachingTipLists(move ? "未能播放，已切至下一首" : "未能播放，已停止自动切歌", $"{title}\n{reason}");
+        if (!move)
+        {
+            // Preserve a usable retry target instead of leaving the previous title above a dead source.
+            var position = ReferenceEquals(item, _resumeItem) ? _resumePosition :
+                Player.Source != null && ReferenceEquals(item, NowPlayingItem) ? Player.PlaybackSession.Position : TimeSpan.Zero;
+            PreviewSlot(current, position);
+            return;
+        }
+        OnSongMoveNext?.Invoke();
+        if (NowPlaying >= 0 && NowPlaying < List.Count) _ = LoadPlayerSong(List[NowPlaying]);
     }
 
     private static async void PlayerOnMediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
     {
-        if ((uint)args.ExtendedErrorCode.HResult == 0xC00D36FA)
+        var source = _mediaSource;
+        if (source == null || !ReferenceEquals(sender.Source, source) || Loads.Paused || Loads.Recovering) return;
+        var version = Loads.Version;
+        var seek = Interlocked.Read(ref _seekVersion);
+        var item = NowPlayingItem;
+        bool Current() => version == Loads.Version && !Loads.Paused && ReferenceEquals(Player.Source, source) &&
+                          ReferenceEquals(NowPlayingItem, item) && NowPlaying >= 0 && NowPlaying < List.Count &&
+                          ReferenceEquals(List[NowPlaying], item);
+        if (!Current()) return;
+        var code = unchecked((uint)(args.ExtendedErrorCode?.HResult ?? 0));
+        if (code == 0xC00D36FA)
         {
-            Common.AddToTeachingTipLists("播放失败", "无法创建媒体接收器，请检查设备是否有声音输出设备！");
+            ReportPlaybackFailure(item, "无法创建媒体接收器，请检查声音输出设备。", false);
             return;
         }
-
-        if ((uint)args.ExtendedErrorCode.HResult == 0x80004004
-            || (uint)args.ExtendedErrorCode.HResult == 0xC00D36BB
-            || (uint)args.ExtendedErrorCode.HResult == 0x80004005)
+        if ((code == 0x80004004 || code == 0xC00D36BB || code == 0x80004005) && Loads.TryRecover(version))
         {
-            if (PlaybackErrorHandling) return;
-            PlaybackErrorHandling = true;
-            Common.AddToTeachingTipLists("播放错误", "操作过快，请稍候...");
-            LockSeeking = true;
-            await Task.Delay(1000);
-            var position = Player.PlaybackSession.Position;
-            Player.AutoPlay = false;
-            Player.Source = _mediaSource;
-            Player.PlaybackSession.Position = position;
-            Player.Play();
-            Player.AutoPlay = true;
-            LockSeeking = false;
-            PlaybackErrorHandling = false;
-            return;
+            try
+            {
+                var position = Player.PlaybackSession.Position;
+                await Task.Delay(750);
+                if (!Current() || seek != Interlocked.Read(ref _seekVersion)) return;
+                Player.Source = source;
+                if (!Current()) return;
+                if (Player.PlaybackSession.CanSeek)
+                    Player.PlaybackSession.Position = PlaybackOrder.ClampSeek(position, Player.PlaybackSession.NaturalDuration);
+                if (Current()) Player.Play();
+                return;
+            }
+            catch (Exception) { /* One attempt per selection. */ }
+            finally { Loads.FinishRecovery(version); }
         }
-
-        Common.ErrorMessageList.Add(
-            $"歌曲播放失败: {NowPlayingItem.PlayItem.Name}\n{args.ErrorMessage}\n{args.ExtendedErrorCode}");
-        Common.AddToTeachingTipLists(
-            $"播放失败 切到下一曲 \n 歌曲: {NowPlayingItem.PlayItem.Name}\n{args.ErrorMessage}\n{args.ExtendedErrorCode}");
-        SongMoveNext();
+        if (Current()) ReportPlaybackFailure(item, "音频播放错误，请检查网络或输出设备。", false);
     }
 
     public static async Task PickLocalFile()
@@ -401,91 +465,140 @@ public static class HyPlayList
         fop.FileTypeFilter.Add(".wav");
 
 
-        var files =
-            await fop.PickMultipleFilesAsync();
-        //HyPlayList.RemoveAllSong();
-        var isFirstLoad = true;
-        foreach (var file in files)
+        try
         {
-            var folder = await file.GetParentAsync();
-            if (folder != null)
-            {
-                if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(folder.Path.GetHashCode().ToString()))
-                    StorageApplicationPermissions.FutureAccessList.AddOrReplace(folder.Path.GetHashCode().ToString(),
-                        folder);
-            }
-            else
-            {
-                if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(file.Path.GetHashCode().ToString()))
-                    StorageApplicationPermissions.FutureAccessList.AddOrReplace(file.Path.GetHashCode().ToString(),
-                        file);
-            }
-
-            if (Path.GetExtension(file.Path) == ".ncm")
-            {
-                //脑残Music
-                using var stream = await file.OpenStreamForReadAsync();
-                if (NCMFile.IsCorrectNCMFile(stream))
-                {
-                    var Info = NCMFile.GetNCMMusicInfo(stream);
-                    var hyitem = new HyPlayItem
-                    {
-                        ItemType = HyPlayItemType.Netease,
-                        PlayItem = new PlayItem
-                        {
-                            DontSetLocalStorageFile = file,
-                            Album = new NCAlbum
-                            {
-                                name = Info.album,
-                                id = Info.albumId.ToString(),
-                                cover = Info.albumPic
-                            },
-                            Url = file.Path,
-                            SubExt = Info.format,
-                            Bitrate = Info.bitrate,
-                            IsLocalFile = true,
-                            Type = HyPlayItemType.Netease,
-                            LengthInMilliseconds = Info.duration,
-                            Id = Info.musicId.ToString(),
-                            TrackId = -1,
-                            CDName = "01",
-                            Artist = null,
-                            /*
-                            size = sf.GetBasicPropertiesAsync()
-                                .GetAwaiter()
-                                .GetResult()
-                                .Size.ToString(),
-                            */
-                            Name = Info.musicName,
-                            InfoTag = file.Provider.DisplayName + " NCM"
-                        }
-                    };
-                    hyitem.PlayItem.Artist = Info.artist.Select(t => new NCArtist
-                            { name = t[0].ToString(), id = t[1].ToString() })
-                        .ToList();
-
-                    List.Add(hyitem);
-                }
-            }
-            else
-            {
-                await AppendStorageFile(file);
-            }
-
-            if (!isFirstLoad) continue;
-            isFirstLoad = false;
+            var files = await fop.PickMultipleFilesAsync();
+            if (files != null && files.Count > 0) await OpenLocalFilesAsync(files, append: true);
         }
-
-        //HyPlayList.SongMoveTo(0);
-        SongAppendDone();
-        SongMoveTo(List.Count - 1);
+        catch (Exception) { Common.AddToTeachingTipLists("未能打开文件选择器，请稍后重试。"); }
     }
 
+    private static int _localOpens;
+
+    internal static async Task OpenLocalFilesAsync(IEnumerable<StorageFile> files, bool append)
+    {
+        if (files == null) return;
+        var chosen = files.Where(file => file != null).ToList();
+        if (chosen.Count == 0) return;
+        var pending = Sources.Begin();
+        var queue = Interlocked.Increment(ref _restoreVersion);
+        var intent = PlaybackIntent;
+        bool Current() => !pending.Token.IsCancellationRequested && queue == RestoreVersion && intent == PlaybackIntent;
+        var prepared = new List<HyPlayItem>(chosen.Count);
+        Interlocked.Increment(ref _localOpens);
+        try
+        {
+            foreach (var file in chosen)
+            {
+                if (!Current()) return;
+                try
+                {
+                    prepared.Add(await ReadSelectedFile(file, pending.Token));
+                }
+                catch (Exception) when (!Current()) { return; }
+                catch (Exception) { /* A missing file does not discard the other selections. */ }
+            }
+            if (!Current()) return;
+            prepared.RemoveAll(item => item?.PlayItem == null);
+            if (prepared.Count == 0)
+            {
+                Common.AddToTeachingTipLists("没有可读的音频文件，已保留原播放队列。");
+                return;
+            }
+            if (prepared.Count != chosen.Count)
+                Common.AddToTeachingTipLists($"已跳过 {chosen.Count - prepared.Count} 个无法读取的文件。");
+            PlayLocalRows(prepared, 0, append);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _localOpens);
+            Sources.Finish(pending);
+        }
+    }
+
+    private static async Task<HyPlayItem> ReadSelectedFile(StorageFile file, System.Threading.CancellationToken token)
+    {
+        if (Path.GetExtension(file.Path) == ".ncm")
+        {
+            //脑残Music
+            using var stream = await file.OpenStreamForReadAsync();
+            if (NCMFile.IsCorrectNCMFile(stream))
+            {
+                var Info = NCMFile.GetNCMMusicInfo(stream);
+                var hyitem = new HyPlayItem
+                {
+                    ItemType = HyPlayItemType.Netease,
+                    PlayItem = new PlayItem
+                    {
+                        DontSetLocalStorageFile = file,
+                        Album = new NCAlbum
+                        {
+                            name = Info.album,
+                            id = Info.albumId.ToString(),
+                            cover = Info.albumPic
+                        },
+                        Url = file.Path,
+                        SubExt = Info.format,
+                        Bitrate = Info.bitrate,
+                        IsLocalFile = true,
+                        Type = HyPlayItemType.Netease,
+                        LengthInMilliseconds = Info.duration,
+                        Id = Info.musicId.ToString(),
+                        TrackId = -1,
+                        CDName = "01",
+                        Artist = null,
+                        /*
+                        size = sf.GetBasicPropertiesAsync()
+                            .GetAwaiter()
+                            .GetResult()
+                            .Size.ToString(),
+                        */
+                        Name = Info.musicName,
+                        InfoTag = file.Provider.DisplayName + " NCM"
+                    }
+                };
+                hyitem.PlayItem.Artist = Info.artist.Select(t => new NCArtist
+                        { name = t[0].ToString(), id = t[1].ToString() })
+                    .ToList();
+
+                return hyitem;
+            }
+        }
+        else
+        {
+            var item = await LoadStorageFile(file, false, token);
+            // A temporary picker grant may not be reopenable by file system path.
+            item.PlayItem.DontSetLocalStorageFile = file;
+            return item;
+        }
+        return null;
+    }
+
+    internal static void PlayLocalRows(IList<HyPlayItem> rows, int selected, bool append = false)
+    {
+        if (rows == null || selected < 0 || selected >= rows.Count ||
+            rows.Any(row => row?.PlayItem == null || !row.PlayItem.IsLocalFile)) return;
+        var next = rows.ToList();
+        if (append && Common.IsInFm) ExitFeed();
+        var keep = !append && ReferenceEquals(NowPlayingItem, next[selected]) && Player.Source != null &&
+                   ReferenceEquals(Player.Source, _mediaSource) &&
+                   Player.PlaybackSession.PlaybackState is MediaPlaybackState.Playing or MediaPlaybackState.Paused;
+        if (!keep) Loads.Invalidate();
+        Failures.Reset();
+        _resumeItem = null;
+        if (!append) List.Clear();
+        NowPlaying = List.Count + selected;
+        List.AddRange(next);
+        PlaySourceId = "local";
+        SongAppendDone();
+        if (!keep) SongMoveTo(NowPlaying);
+        else if (!IsPlaying || Loads.Paused) _ = SongFadeRequest(SongFadeEffectType.PlayFadeIn);
+    }
 
     private static async Task LoadLocalFile(HyPlayItem targetItem)
     {
         // 此处可以改进
-        if (targetItem.PlayItem.DontSetLocalStorageFile.FileType == ".ncm") throw new ArgumentException();
+        if (targetItem.PlayItem.DontSetLocalStorageFile?.FileType == ".ncm") throw new ArgumentException();
         if (targetItem.PlayItem.DontSetLocalStorageFile != null)
         {
             if (targetItem.ItemType != HyPlayItemType.LocalProgressive)
@@ -519,6 +632,7 @@ public static class HyPlayList
             var info = NCMFile.GetNCMMusicInfo(stream);
             var coverArray = NCMFile.GetCoverByteArray(stream);
             var buffer = coverArray.AsBuffer();
+            CoverBuffer = buffer;
             await CoverStream.WriteAsync(buffer);
             using var encStream = NCMFile.GetEncryptedStream(stream);
             encStream.Seek(0, SeekOrigin.Begin);
@@ -534,7 +648,8 @@ public static class HyPlayList
     /********        方法         ********/
     public static void SongAppendDone(string currentSongId = "-1")
     {
-        Common.IsInFm = false;
+        DiscardFeed();
+        QueueChanged();
         if (NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating)
         {
             CreateShufflePlayLists(currentSongId);
@@ -545,117 +660,174 @@ public static class HyPlayList
 
     public static void SongMoveNext()
     {
+        Failures.Reset();
         OnSongMoveNext?.Invoke();
+        if (Common.IsInFm) { _ = RequestFeedAsync(false); return; }
         if (List.Count == 0) return;
         MoveSongPointer(true);
-        if (List.Count != 0)
-        {
-            _ = LoadPlayerSong(List[NowPlaying]);
-        }
+        if (NowPlaying >= 0 && NowPlaying < List.Count) _ = LoadPlayerSong(List[NowPlaying]);
     }
 
     public static void SongMovePrevious()
     {
+        if (Common.IsInFm) { ExitFeed(); return; }
         if (List.Count == 0) return;
-        if (NowPlaying - 1 < 0)
-            NowPlaying = List.Count - 1;
-        else
-            NowPlaying--;
+        Failures.Reset();
         if (NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating)
         {
-            // 新版随机上一曲
-            if (--ShufflingIndex < 0)
-                ShufflingIndex = ShuffleList.Count - 1;
+            if (ShuffleList.Count != List.Count) CreateShufflePlayLists();
+            if (--ShufflingIndex < 0) ShufflingIndex = ShuffleList.Count - 1;
             NowPlaying = ShuffleList[ShufflingIndex];
         }
-
-        if (!Common.IsInFm && List.Count != 0)
-        {
-            _ = LoadPlayerSong(List[NowPlaying]);
-        }
+        else NowPlaying = NowPlaying <= 0 ? List.Count - 1 : NowPlaying - 1;
+        if (NowPlaying >= 0 && NowPlaying < List.Count) _ = LoadPlayerSong(List[NowPlaying]);
     }
 
     public static void SongMoveTo(int index)
     {
-        if (List.Count <= index) return;
+        if (index < 0 || index >= List.Count) return;
+        Failures.Reset();
         NowPlaying = index;
         if (NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating)
             ShufflingIndex = ShuffleList.IndexOf(index);
         _ = LoadPlayerSong(List[NowPlaying]);
     }
 
+    private static int[] CurrentOrder()
+    {
+        if (NowPlayType != PlayMode.Shuffled || !Common.Setting.shuffleNoRepeating) return null;
+        if (ShuffleList.Count != List.Count) CreateShufflePlayLists();
+        return ShuffleList.ToArray();
+    }
+
+    private static void ApplyQueueEdit(QueueEdit<HyPlayItem> edit)
+    {
+        List.Clear();
+        List.AddRange(edit.Items);
+        NowPlaying = edit.Current;
+        ShuffleList.Clear();
+        if (edit.Shuffle != null) ShuffleList.AddRange(edit.Shuffle);
+        ShufflingIndex = edit.ShuffledCurrent;
+        Failures.Reset();
+        QueueChanged();
+        _ = Common.Invoke(() => OnPlayListAddDone?.Invoke(edit.Shuffle != null));
+    }
+
+    public static void ReverseQueue()
+    {
+        if (List.Count <= 1) return;
+        ApplyQueueEdit(QueueEdit<HyPlayItem>.Reverse(List, CurrentOrder(), NowPlaying));
+    }
+
+    public static void PlayNext(IEnumerable<NCSong> songs)
+    {
+        var requested = songs.Where(song => song != null && song.IsAvailable)
+            .Select(song => LoadNcPlayItem(NCSongToPlayItem(song))).ToList();
+        if (requested.Count == 0) return;
+        if (Common.IsInFm) ExitFeed();
+        var current = NowPlaying >= 0 && NowPlaying < List.Count ? NowPlaying : -1;
+        var change = QueueEdit<HyPlayItem>.PlayNext(List, CurrentOrder(), current, requested, item =>
+            item?.PlayItem == null || item.PlayItem.IsLocalFile ? null : item.ItemType + ":" + item.PlayItem.Id);
+        ApplyQueueEdit(change);
+        if (current < 0 && List.Count > 0) PreviewSlot(0);
+    }
+
+    private static void PreviewSlot(int slot, TimeSpan position = default)
+    {
+        Loads.Pause();
+        DetachSource();
+        ClearPresentation(false);
+        NowPlaying = slot;
+        ShufflingIndex = ShuffleList.IndexOf(slot);
+        _resumePosition = position;
+        _resumeItem = List[slot];
+        OnSelectionPreview?.Invoke(_resumeItem);
+    }
+
     public static void RemoveSong(int index)
     {
-        if (List.Count <= index) return;
-        if (List.Count - 1 == 0)
-        {
-            RemoveAllSong();
-            return;
-        }
-
-        if (index == NowPlaying)
-        {
-            List.RemoveAt(index);
-            _ = LoadPlayerSong(List[NowPlaying]);
-        }
-
-        if (index < NowPlaying)
-        {
-            //需要将序号向前挪动
-            NowPlaying--;
-            List.RemoveAt(index);
-        }
-
-        if (index > NowPlaying)
-            List.RemoveAt(index);
-        //假如移除后面的我就不管了
-        SongAppendDone();
+        if (index < 0 || index >= List.Count) return;
+        if (List.Count == 1) { ManualRemoveAllSong(); return; }
+        var playingRemoved = index == NowPlaying;
+        var paused = Loads.Paused || _resumeItem != null || Player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused;
+        ApplyQueueEdit(QueueEdit<HyPlayItem>.Remove(List, CurrentOrder(), NowPlaying, index));
+        if (!playingRemoved || NowPlaying < 0 || NowPlaying >= List.Count) return;
+        if (paused) PreviewSlot(NowPlaying);
+        else _ = LoadPlayerSong(List[NowPlaying]);
     }
 
     public static void ManualRemoveAllSong()
     {
+        if (Common.IsInFm) { ExitFeed(); return; }
         RemoveAllSong();
-        NotifyPlayItemChanged(NowPlayingItem);
+        _ = ForgetPlaybackAsync();
     }
 
     public static void RemoveAllSong(bool resetPlaying = true)
     {
+        Loads.Invalidate();
+        Failures.Reset();
+        _resumeItem = null;
+        Interlocked.Increment(ref _restoreVersion);
         if (List.Count == 0) return;
         List.Clear();
+        ShuffleList.Clear();
+        ShufflingIndex = -1;
         if (resetPlaying)
-            Player.Source = null;
+        {
+            DetachSource();
+            ClearPresentation(false);
+        }
         NowPlaying = -1;
         OnSongRemoveAll?.Invoke();
+        if (resetPlaying) OnSelectionPreview?.Invoke(NowPlayingItem);
         SongAppendDone();
+    }
+
+    internal static void RefreshLike()
+    {
+        var id = NowPlayingItem?.PlayItem?.Id;
+        OnSongLikeStatusChange?.Invoke(Common.LikedSongs.Contains(id));
     }
 
     public static async void LikeSong()
     {
-        var isLiked = Common.LikedSongs.Contains(NowPlayingItem.PlayItem.Id);
-        switch (NowPlayingItem.ItemType)
+        var item = NowPlayingItem;
+        var song = item?.PlayItem?.Id;
+        var owner = Common.PlaybackOwner;
+        var session = Common.AccountVersion;
+        if (item?.ItemType != HyPlayItemType.Netease || !Pages.MusicAtlasId.IsValid(song))
         {
-            case HyPlayItemType.Netease:
-            {
-                bool res = await Api.LikeSong(NowPlayingItem.PlayItem.Id,
-                    !isLiked);
-                if (res)
-                {
-                    if (isLiked)
-                        Common.LikedSongs.Remove(NowPlayingItem.PlayItem.Id);
-                    else
-                        Common.LikedSongs.Add(NowPlayingItem.PlayItem.Id);
-                    OnSongLikeStatusChange?.Invoke(!isLiked);
-                }
-
-                break;
-            }
-            case HyPlayItemType.Radio:
-                // TODO: 待实现电台红心
-                Common.AddToTeachingTipLists("暂不支持红心电台歌曲", "将在后续版本中支持");
-                OnSongLikeStatusChange?.Invoke(!isLiked);
-                break;
+            Common.AddToTeachingTipLists("当前曲目不支持红心。");
+            return;
         }
+        if (owner == "guest")
+        {
+            Common.AddToTeachingTipLists("请先登录再收藏歌曲。");
+            return;
+        }
+        if (!Common.LikedSongs.Ready)
+        {
+            await Pages.BasePage.LoadMyLikelist();
+            if (session != Common.AccountVersion || owner != Common.PlaybackOwner || !ReferenceEquals(item, NowPlayingItem)) return;
+            if (!Common.LikedSongs.Ready)
+            {
+                Common.AddToTeachingTipLists("喜欢列表尚未就绪，请稍后重试。");
+                return;
+            }
+        }
+
+        var change = Common.LikedSongs.BeginChange(session, song);
+        if (change == null) return;
+        var success = false;
+        try { success = await Api.LikeSong(change.Song, change.Like, owner); }
+        catch (Exception) { /* Failure leaves the last confirmed state unchanged. */ }
+        if (!Common.LikedSongs.Complete(change, success) && session == Common.AccountVersion && !success)
+            Common.AddToTeachingTipLists("喜欢状态未更新，请稍后重试。");
+        if (session == Common.AccountVersion && owner == Common.PlaybackOwner && NowPlayingItem?.PlayItem?.Id == song)
+            RefreshLike();
     }
+
     /********        相关事件处理        ********/
 
     private static async void SystemControls_ButtonPressed(SystemMediaTransportControls sender,
@@ -684,6 +856,7 @@ public static class HyPlayList
 
     private static void MoveSongPointer(bool realNext = false)
     {
+        if (List.Count == 0) { NowPlaying = -1; return; }
         //首先切换指针到下一首要播放的歌
         switch (NowPlayType)
         {
@@ -700,13 +873,14 @@ public static class HyPlayList
                 if (Common.Setting.shuffleNoRepeating)
                 {
                     // 新版乱序算法
+                    if (ShuffleList.Count != List.Count) CreateShufflePlayLists();
                     if (++ShufflingIndex > List.Count - 1)
                         ShufflingIndex = 0;
                     NowPlaying = ShuffleList[ShufflingIndex];
                 }
                 else
                 {
-                    NowPlaying = new Random(DateTime.Now.Millisecond).Next(List.Count - 1);
+                    lock (QueueRandom) NowPlaying = QueueRandom.Next(List.Count);
                 }
 
                 break;
@@ -725,621 +899,125 @@ public static class HyPlayList
 
     private static void Player_MediaEnded(MediaPlayer sender, object args)
     {
-        //当播放结束时,此时你应当进行切歌操作
-        //不过在此之前还是把订阅了的时间给返回回去吧
+        if (Loads.Paused || Loads.Loading || List.Count == 0 || sender.Source == null ||
+            !ReferenceEquals(sender.Source, _mediaSource) || NowPlaying < 0 || NowPlaying >= List.Count ||
+            !ReferenceEquals(List[NowPlaying], NowPlayingItem)) return;
+        var version = Loads.Version;
+        if (!Transport.Complete(_mediaSource, NowPlayingHashCode) || version != Loads.Version) return;
         OnMediaEnd?.Invoke(NowPlayingItem);
+        if (version != Loads.Version || List.Count == 0) return;
+        Failures.Reset();
+        if (Common.IsInFm) { _ = RequestFeedAsync(false); return; }
         MoveSongPointer();
-        //然后尝试加载下一首歌
-        if (List.Count != 0)
-        {
-            _ = LoadPlayerSong(List[NowPlaying]);
-        }
+        if (NowPlaying >= 0 && NowPlaying < List.Count) _ = LoadPlayerSong(List[NowPlaying]);
     }
 
-    public static async Task AdvFadeProcess()
+    public static void VolumeChangeProcess() => Transport?.RefreshVolume();
+
+    internal static void PauseNow()
     {
-        var fadeNextTime = TimeSpan.FromSeconds(Common.Setting.fadeNextTime);
-        while (AdvFadeProcessStatus)
-        {
-            AdvFadeVolume = 1 - TimeRangeToVolumeRangeConverter(currentTime: Player.PlaybackSession.Position,
-                fadeStartTime: Player.PlaybackSession.NaturalDuration - fadeNextTime,
-                fadeEndTime: Player.PlaybackSession.NaturalDuration, miniumVolume: 0, maxiumVolume: 1);
-            if (AdvFadeVolume < 0)
-            {
-                AdvFadeVolume = 0;
-                AdvFadeProcessStatus = false;
-            }
-
-            if (AdvFadeVolume > 1)
-            {
-                AdvFadeVolume = 1;
-                AdvFadeProcessStatus = false;
-            }
-
-            VolumeChangeProcess();
-            await Task.Delay(10);
-        }
+        Transport.PauseNow();
+        PauseSelection();
+        _ = SavePlaybackAsync(true);
     }
 
-    private static async Task FadeProcess()
-    {
-        FadeStartTime = DateTime.Now;
-        FadeProcessStatus = true;
-        if (CurrentFadeInOutState == FadeInOutState.FadeIn)
-        {
-            Player.Play();
-        }
-
-        while (FadeProcessStatus)
-        {
-            if (CurrentFadeInOutState == FadeInOutState.FadeIn)
-            {
-                if (FadeReveserd)
-                {
-                    FadeVolume = TimeRangeToVolumeRangeConverter(currentTime: DateTime.Now,
-                        fadeStartTime: FadeStartTime, fadeEndTime: FadeStartTime.AddSeconds(FadeTime),
-                        miniumVolume: FadeLastVolume, maxiumVolume: 1);
-                }
-                else
-                {
-                    FadeVolume = TimeRangeToVolumeRangeConverter(currentTime: DateTime.Now,
-                        fadeStartTime: FadeStartTime, fadeEndTime: FadeStartTime.AddSeconds(FadeTime), miniumVolume: 0,
-                        maxiumVolume: 1);
-                }
-
-                if (FadeTime == 0 || FadeVolume > 1)
-                {
-                    FadeVolume = 1;
-                    FadeProcessStatus = false;
-                    FadeReveserd = false;
-                    FadeLocked = false;
-                    AutoFadeProcessing = false;
-                }
-            }
-            else
-            {
-                if (FadeReveserd)
-                {
-                    FadeVolume = 1 - TimeRangeToVolumeRangeConverter(currentTime: DateTime.Now,
-                        fadeStartTime: FadeStartTime, fadeEndTime: FadeStartTime.AddSeconds(FadeTime),
-                        miniumVolume: 1 - FadeLastVolume, maxiumVolume: 1);
-                }
-                else
-                {
-                    FadeVolume = 1 - TimeRangeToVolumeRangeConverter(currentTime: DateTime.Now,
-                        fadeStartTime: FadeStartTime, fadeEndTime: FadeStartTime.AddSeconds(FadeTime), miniumVolume: 0,
-                        maxiumVolume: 1);
-                }
-
-                if (FadeTime == 0 || FadeVolume < 0)
-                {
-                    FadeVolume = 0;
-                    FadeProcessStatus = false;
-                    FadeReveserd = false;
-                    FadeLocked = false;
-                    AutoFadeProcessing = false;
-                    if (!OnlyFadeOutVolume)
-                    {
-                        Player.Pause();
-                    }
-                }
-            }
-
-            VolumeChangeProcess();
-            await Task.Delay(10);
-        }
-    }
-
-    private static void FadeProcessingChanged()
-    {
-        FadeStartTime = DateTime.Now;
-        FadeLastVolume = FadeVolume;
-        if (CurrentFadeInOutState == FadeInOutState.FadeIn)
-        {
-            CurrentFadeInOutState = FadeInOutState.FadeOut;
-        }
-        else
-        {
-            CurrentFadeInOutState = FadeInOutState.FadeIn;
-        }
-
-        FadeReveserd = true;
-    }
-
-
-    private static void FindChancetoMoveSong(SongChangeType songChangeType)
-    {
-        while (UserRequestedChangingSong)
-        {
-#if DEBUG
-            Debug.WriteLine("FindStart");
-#endif
-            CurrentFadeInOutState = FadeInOutState.FadeOut;
-            if (FadeVolume == 0 || Player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused)
-            {
-                if (songChangeType == SongChangeType.Next)
-                {
-                    SongMoveNext();
-                }
-                else
-                {
-                    SongMovePrevious();
-                }
-#if DEBUG
-                Debug.WriteLine("FindEnd");
-#endif
-                UserRequestedChangingSong = false;
-            }
-
-            if (CurrentFadeInOutState == FadeInOutState.FadeIn)
-            {
-#if DEBUG
-                Debug.WriteLine("Break");
-#endif
-                UserRequestedChangingSong = false;
-            }
-        }
-    }
-
-    private static double TimeRangeToVolumeRangeConverter(DateTime currentTime, DateTime fadeStartTime,
-        DateTime fadeEndTime, double miniumVolume, double maxiumVolume)
-    {
-        double resultVolume;
-        var fadeTimeRange = fadeEndTime - fadeStartTime;
-        var volumeRange = maxiumVolume - miniumVolume;
-        if (fadeTimeRange <= TimeSpan.Zero)
-        {
-            resultVolume = maxiumVolume;
-        }
-        else
-        {
-            resultVolume = ((currentTime - fadeStartTime) * volumeRange / fadeTimeRange) + miniumVolume;
-        }
-
-        return resultVolume;
-    }
-
-    private static double TimeRangeToVolumeRangeConverter(TimeSpan currentTime, TimeSpan fadeStartTime,
-        TimeSpan fadeEndTime, double miniumVolume, double maxiumVolume)
-    {
-        double resultVolume;
-        var fadeTimeRange = fadeEndTime - fadeStartTime;
-        var volumeRange = maxiumVolume - miniumVolume;
-        if (fadeTimeRange <= TimeSpan.Zero)
-        {
-            resultVolume = maxiumVolume;
-        }
-        else
-        {
-            resultVolume = ((currentTime - fadeStartTime) * volumeRange / fadeTimeRange) + miniumVolume;
-        }
-
-        return resultVolume;
-    }
-
-    public static void VolumeChangeProcess()
-    {
-        Player.Volume = FadeVolume * AdvFadeVolume * _playerOutgoingVolume;
-#if DEBUG
-        Debug.WriteLine(FadeVolume);
-        Debug.WriteLine(AdvFadeVolume);
-#endif
-    }
-
-    public static async Task SongFadeRequest(SongFadeEffectType requestedFadeType,
+    public static async Task SongFadeRequest(SongFadeEffectType effect,
         SongChangeType songChangeType = SongChangeType.Next)
     {
-        if (!FadeLocked)
+        if (Player == null) return;
+        switch (effect)
         {
-            switch (requestedFadeType)
-            {
-                case SongFadeEffectType.PauseFadeOut:
-                    OnlyFadeOutVolume = false;
-                    FadeTime = Common.Setting.fadePauseTime;
-                    if (!FadeProcessStatus)
-                    {
-                        CurrentFadeInOutState = FadeInOutState.FadeOut;
-                        await FadeProcess();
-                    }
-                    else
-                    {
-                        FadeProcessingChanged();
-                    }
-
-                    break;
-                case SongFadeEffectType.PlayFadeIn:
-                    OnlyFadeOutVolume = false;
-                    FadeTime = Common.Setting.fadePauseTime;
-                    if (!FadeProcessStatus)
-                    {
-                        CurrentFadeInOutState = FadeInOutState.FadeIn;
-                        await FadeProcess();
-                    }
-                    else
-                    {
-                        FadeProcessingChanged();
-                    }
-
-                    break;
-                case SongFadeEffectType.AutoNextFadeOut:
-                    OnlyFadeOutVolume = true;
-                    AutoFadeProcessing = true;
-                    FadeLocked = true;
-                    FadeTime = Common.Setting.fadeNextTime;
-                    if (Player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused || !(Common.Setting.fadeNext))
-                    {
-                        FadeTime = 0;
-                    }
-
-                    if (!FadeProcessStatus)
-                    {
-                        CurrentFadeInOutState = FadeInOutState.FadeOut;
-                        await FadeProcess();
-                    }
-                    else
-                    {
-                        FadeStartTime = DateTime.Now;
-                        FadeLastVolume = FadeVolume;
-                        CurrentFadeInOutState = FadeInOutState.FadeOut;
-                        FadeReveserd = true;
-                    }
-
-                    break;
-                case SongFadeEffectType.UserNextFadeOut:
-                    if (Common.Setting.disableFadeWhenChangingSongManually)
-                    {
-                        if (songChangeType == SongChangeType.Next)
-                        {
-                            SongMoveNext();
-                        }
-                        else
-                        {
-                            SongMovePrevious();
-                        }
-
-                        return;
-                    }
-
-                    OnlyFadeOutVolume = false;
-                    FadeLocked = true;
-                    FadeTime = Common.Setting.fadeNextTime;
-                    if (Player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused || !(Common.Setting.fadeNext))
-                    {
-                        FadeTime = 0;
-                    }
-
-                    if (!FadeProcessStatus)
-                    {
-                        CurrentFadeInOutState = FadeInOutState.FadeOut;
-                        await FadeProcess();
-                        if (FadeVolume == 0)
-                        {
-                            if (songChangeType == SongChangeType.Next)
-                            {
-                                SongMoveNext();
-                            }
-                            else
-                            {
-                                SongMovePrevious();
-                            }
-                        }
-                    }
-                    else
-                    {
-                        FadeProcessingChanged();
-                        FadeLocked = true;
-                        if (!UserRequestedChangingSong)
-                        {
-                            UserRequestedChangingSong = true;
-                            FindChancetoMoveSong(songChangeType);
-                        }
-                        else
-                        {
-                            UserRequestedChangingSong = false;
-                        }
-                    }
-
-                    break;
-            }
-        }
-
-        switch (requestedFadeType)
-        {
+            case SongFadeEffectType.PauseFadeOut:
+                if (await Transport.PauseAsync(Common.Setting.fadePauseTime))
+                {
+                    PauseSelection();
+                    _ = SavePlaybackAsync(true);
+                }
+                break;
+            case SongFadeEffectType.PlayFadeIn:
+                if (Player.Source != null) await Transport.PlayAsync(false, Common.Setting.fadePauseTime);
+                else if (!Loads.Loading && NowPlaying >= 0 && NowPlaying < List.Count)
+                    await LoadPlayerSong(List[NowPlaying]);
+                break;
             case SongFadeEffectType.NextFadeIn:
-                AutoFadeProcessing = false;
-                OnlyFadeOutVolume = false;
-                FadeVolume = 0;
-                CurrentFadeInOutState = FadeInOutState.FadeIn;
-                FadeStartTime = DateTime.Now;
-                FadeReveserd = false;
-                FadeTime = Common.Setting.fadeNextTime;
-                Player.Play();
-                AutoFadeProcessing = false;
-                AdvFadeVolume = 1;
-                AdvFadeProcessStatus = false;
-                VolumeChangeProcess();
-                FadeLocked = false;
-                if (!FadeProcessStatus)
-                {
-                    CurrentFadeInOutState = FadeInOutState.FadeIn;
-                    await FadeProcess();
-                }
-
+                await Transport.PlayAsync(true, Common.Setting.fadeNextTime);
                 break;
+            case SongFadeEffectType.UserNextFadeOut:
+                if (songChangeType == SongChangeType.None || List.Count == 0) return;
+                var seconds = Common.Setting.disableFadeWhenChangingSongManually ? 0 : Common.Setting.fadeNextTime;
+                if (!await Transport.PrepareSkipAsync(seconds)) return;
+                if (songChangeType == SongChangeType.Next) SongMoveNext();
+                else SongMovePrevious();
+                break;
+            case SongFadeEffectType.AutoNextFadeOut:
             case SongFadeEffectType.AdvFadeOut:
-                AutoFadeProcessing = true;
-                if (!AdvFadeProcessStatus)
-                {
-                    AdvFadeProcessStatus = true;
-                    await AdvFadeProcess();
-                }
-
+                await Transport.UpdateTailAsync(Common.Setting.fadeNextTime, effect == SongFadeEffectType.AdvFadeOut);
                 break;
         }
-    }
-
-
-    private static async Task<string> GetNowPlayingUrl(HyPlayItem targetItem)
-    {
-        var playUrl = targetItem.PlayItem.Url;
-        // 对了,先看看是否要刷新播放链接
-        if ((string.IsNullOrEmpty(targetItem.PlayItem.Url) ||
-             Common.Setting.songUrlLazyGet) && targetItem.PlayItem.Id != "-1")
-            try
-            {
-                var songRequest = new SongUrlRequest { Level = Common.Setting.audioRate, Id = targetItem.PlayItem.Id };
-                var songResult = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongUrlApi, songRequest);
-                if (songResult.IsSuccess)
-                {
-                    if (songResult.Value?.SongUrls?[0].Code == 200)
-                    {
-                        if (songResult.Value.SongUrls[0].FreeTrialInfo is not null && Common.Setting.jumpVipSongPlaying)
-                        {
-                            throw new Exception("当前歌曲为 VIP 试听, 已自动跳过");
-                        }
-
-                        playUrl = songResult.Value.SongUrls[0].Url;
-                        if (Common.Setting.UseHttpWhenGettingSongs && playUrl.Contains("https://"))
-                        {
-                            playUrl = playUrl.Replace("https://", "http://");
-                        }
-
-
-                        var tag = songResult.Value.SongUrls[0]?.Level
-                            switch
-                            {
-                                "standard" => "标准",
-                                "higher" => "较高",
-                                "exhigh" => "极高",
-                                "lossless" => "无损",
-                                "hires" => "Hi-Res",
-                                "jyeffect" => "高清环绕声",
-                                "sky" => "沉浸环绕声",
-                                "jymaster" => "超清母带",
-                                _ => "在线"
-                            };
-                        targetItem.PlayItem.QualityTag = tag;
-
-
-                        AudioEffectsProperties["AudioGain_GainValue"] = songResult.Value.SongUrls[0]?.Gain ?? 0f;
-                        _ = Common.Invoke(() =>
-                        {
-                            Common.BarPlayBar.TbSongTag.Text = targetItem.PlayItem.QualityTag;
-                            if (targetItem.PlayItem.QualityTag.Length > 2)
-                            {
-                                var backgroundbrush = new LinearGradientBrush();
-                                backgroundbrush.StartPoint = new Windows.Foundation.Point(0, 0);
-                                backgroundbrush.EndPoint = new Windows.Foundation.Point(1, 1);
-
-                                backgroundbrush.GradientStops.Add(new GradientStop
-                                    { Offset = 0, Color = Color.FromArgb(255, 251, 251, 206) });
-                                backgroundbrush.GradientStops.Add(new GradientStop
-                                    { Offset = 1, Color = Color.FromArgb(255, 223, 155, 28) });
-
-                                Common.BarPlayBar.SongInfoTag.Background = backgroundbrush;
-                                Common.BarPlayBar.SongInfoTag.BorderBrush =
-                                    new SolidColorBrush(Color.FromArgb(0, 0, 0, 0));
-                                Common.BarPlayBar.TbSongTag.Foreground =
-                                    new SolidColorBrush(Color.FromArgb(255, 0, 0, 0));
-                            }
-                            else
-                            {
-                                var brush = new SolidColorBrush(Colors.Red);
-                                Common.BarPlayBar.SongInfoTag.BorderBrush = brush;
-                                Common.BarPlayBar.SongInfoTag.Background = null;
-                                Common.BarPlayBar.TbSongTag.Foreground = brush;
-                            }
-                        });
-                    }
-                }
-                else
-                {
-                    throw new Exception("下载链接获取失败"); //传一个播放失败
-                }
-            }
-            catch
-            {
-                throw new Exception("下载链接获取失败"); //传一个播放失败
-            }
-
-        return playUrl;
     }
 
     public static async Task LoadPlayerSong(HyPlayItem targetItem)
     {
-        _requestedItem = targetItem;
-        if (_songIsWaitingForLoadCount > 1)
-        {
-            return;
-        }
-
-        if (_playerLoaderTask != null && !_playerLoaderTask.IsCompleted)
-        {
-            _songIsWaitingForLoadCount++;
-            if (_songIsWaitingForLoadCount <= 1)
-            {
-                await _playerLoaderTask;
-                _songIsWaitingForLoadCount--;
-            }
-            else
-            {
-                _songIsWaitingForLoadCount--;
-                return;
-            }
-        }
-
-        if (_requestedItem != null)
-        {
-            _playerLoaderTask = LoadMediaSource(_requestedItem);
-            _requestedItem = null;
-        }
-    }
-
-    public static async Task LoadMediaSource(HyPlayItem targetItem)
-    {
-        if (targetItem.PlayItem?.Name == null)
-        {
-            MoveSongPointer();
-            return;
-        }
-
-        NowPlayingHashCode = 0;
-        if (CoverStream.Size != 0)
-        {
-            CoverStream.Size = 0;
-            CoverStream.Seek(0);
-        }
-
-        if (_ncmPlayableStream != null && _ncmPlayableStream.Size != 0)
-        {
-            _ncmPlayableStream.Dispose();
-            _ncmPlayableStream = null;
-        }
-
-        if (_ncmPlayableStreamMIMEType != string.Empty)
-        {
-            _ncmPlayableStreamMIMEType = string.Empty;
-        }
-
+        if (targetItem?.PlayItem == null) return;
+        SelectionRequested(targetItem);
+        var request = Loads.Begin();
+        Fade.Reset(1);
         try
         {
+            await LoaderGate.WaitAsync(request.Token);
+            try
+            {
+                if (request.Version != Loads.Version || NowPlaying < 0 || NowPlaying >= List.Count ||
+                    !ReferenceEquals(List[NowPlaying], targetItem)) return;
+                await LoadMediaSource(targetItem, request);
+            }
+            finally { LoaderGate.Release(); }
+        }
+        catch (OperationCanceledException) when (request.Token.IsCancellationRequested)
+        {
+            // A newer selection can cancel a waiter before it ever acquires the player.
+        }
+        finally { Loads.Finish(request); }
+    }
+
+    private static async Task LoadMediaSource(HyPlayItem targetItem, PlaybackRequests.Request request)
+    {
+        var version = request.Version;
+        var token = request.Token;
+        try
+        {
+            token.ThrowIfCancellationRequested();
             Player.Source = null;
-            _mediaSource?.Dispose();
+            ReleaseMedia();
+            ClearPresentation(true);
+            if (OnlineItem(targetItem)) targetItem.PlayItem.QualityTag = null;
+            OnSelectionPreview?.Invoke(targetItem);
+            token.ThrowIfCancellationRequested();
+            _ncmPlayableStream?.Dispose();
+            _ncmPlayableStream = null;
+            _ncmPlayableStreamMIMEType = string.Empty;
+            AudioEffectsProperties["AudioGain_GainValue"] = 0f;
+
             switch (targetItem.ItemType)
             {
                 case HyPlayItemType.Netease:
                 case HyPlayItemType.Radio: //FM伪加载为普通歌曲
-                    //先看看是不是本地文件
-                    //本地文件的话尝试加载
-                    //cnm的NCM,我试试其他方式
-                    if (targetItem.PlayItem.IsLocalFile)
+                    if (!targetItem.PlayItem.IsLocalFile)
                     {
-                        if (targetItem.PlayItem.DontSetLocalStorageFile.FileType == ".ncm")
-                        {
-                            await LoadNCMFile(targetItem);
-                            _mediaSource = MediaSource.CreateFromStream(_ncmPlayableStream, _ncmPlayableStreamMIMEType);
-                        }
-                        else
-                        {
-                            await LoadLocalFile(targetItem);
-                            _mediaSource = MediaSource.CreateFromStorageFile(NowPlayingStorageFile);
-                        }
+                        await OpenOnlineSourceAsync(targetItem, request);
+                        break;
                     }
-                    else
-                    {
-                        if (Common.Setting.enableCache)
-                        {
-                            //再检测是否已经缓存且大小正常
-                            try
-                            {
-                                // 加载本地缓存文件
-                                var sf =
-                                    await (await StorageFolder.GetFolderFromPathAsync(Common.Setting.cacheDir))
-                                        .GetFileAsync(targetItem.PlayItem.Id +
-                                                      ".cache");
-                                if ((await sf.GetBasicPropertiesAsync()).Size.ToString() ==
-                                    targetItem.PlayItem.Size || targetItem.PlayItem.Size == null)
-                                {
-                                    _mediaSource = MediaSource.CreateFromStorageFile(sf);
-                                }
-
-                                else
-                                {
-                                    await sf.DeleteAsync();
-                                    throw new Exception("File Size Not Match");
-                                }
-                            }
-                            catch
-                            {
-                                try
-                                {
-                                    var playUrl = await GetNowPlayingUrl(targetItem);
-                                    IStorageFile resultFile = null;
-                                    //尝试从DownloadOperation下载
-                                    if (playUrl != null)
-                                    {
-                                        var destinationFolder =
-                                            await StorageFolder.GetFolderFromPathAsync(Common.Setting.cacheDir);
-
-                                        if (!DownloadOperations.ContainsKey(targetItem))
-                                        {
-                                            var destinationFile =
-                                                await destinationFolder.CreateFileAsync(
-                                                    targetItem.PlayItem.Id +
-                                                    ".cache", CreationCollisionOption.ReplaceExisting);
-                                            var downloadOperation =
-                                                Downloader.CreateDownload(new Uri(playUrl), destinationFile);
-                                            resultFile = await HandleDownloadAsync(downloadOperation, targetItem);
-                                        }
-
-                                        var exists = await destinationFolder.FileExistsAsync(resultFile.Name);
-                                        if (resultFile != null && exists)
-                                        {
-                                            _mediaSource = MediaSource.CreateFromStorageFile(resultFile);
-                                        }
-                                        else
-                                        {
-                                            _mediaSource =
-                                                MediaSource.CreateFromUri(new Uri(playUrl)); //如果你很急的话那先听在线的凑活下
-                                        }
-                                    }
-                                }
-                                catch
-                                {
-                                    var playUrl = await GetNowPlayingUrl(targetItem);
-                                    if (playUrl != null)
-                                        _mediaSource = MediaSource.CreateFromUri(new Uri(playUrl));
-                                }
-                            }
-                        }
-                        else
-                        {
-                            var playUrl = await GetNowPlayingUrl(targetItem);
-                            if (Common.Setting.EnablePreLoad)
-                            {
-                                var reference = RandomAccessStreamReference.CreateFromUri(new Uri(playUrl));
-                                using var stream = await reference.OpenReadAsync();
-                                var buffer = new Buffer((uint)stream.Size);
-                                await stream.ReadAsync(buffer, (uint)stream.Size, InputStreamOptions.None);
-                                _ncmPlayableStream = new InMemoryRandomAccessStream();
-                                await _ncmPlayableStream.WriteAsync(buffer);
-                                _mediaSource = MediaSource.CreateFromStream(_ncmPlayableStream, stream.ContentType);
-                            }
-                            else
-                            {
-                                _mediaSource = MediaSource.CreateFromUri(new Uri(playUrl));
-                            }
-                        }
-                    }
-
-                    break;
+                    goto case HyPlayItemType.Local;
                 case HyPlayItemType.Local:
                 case HyPlayItemType.LocalProgressive:
                     if (targetItem.PlayItem.DontSetLocalStorageFile == null && targetItem.PlayItem.Url != null)
                     {
                         targetItem.PlayItem.DontSetLocalStorageFile =
-                            await StorageFile.GetFileFromPathAsync(targetItem.PlayItem.Url);
+                            await StorageFile.GetFileFromPathAsync(targetItem.PlayItem.Url).AsTask(token);
                     }
+                    token.ThrowIfCancellationRequested();
+                    if (targetItem.PlayItem.DontSetLocalStorageFile == null)
+                        throw new PlaybackMessage("本地文件不可用，请重新选择。");
 
                     if (targetItem.PlayItem.DontSetLocalStorageFile.FileType == ".ncm")
                     {
@@ -1358,193 +1036,167 @@ public static class HyPlayList
                     break;
             }
 
-            _mediaSource?.CustomProperties.Add("nowPlayingItem", targetItem);
-            NowPlayingHashCode = targetItem.GetHashCode();
-            MediaSystemControls.IsEnabled = true;
-            await _mediaSource.OpenAsync();
-            var duration = _mediaSource.Duration?.TotalMilliseconds;
-            if (duration != null)
+            token.ThrowIfCancellationRequested();
+            if (_mediaSource == null) throw new PlaybackMessage("未找到可播放的音源。");
+            if (!_mediaSource.IsOpen) await _mediaSource.OpenAsync().AsTask(token);
+            token.ThrowIfCancellationRequested();
+            if (version != Loads.Version || NowPlaying < 0 || NowPlaying >= List.Count ||
+                !ReferenceEquals(List[NowPlaying], targetItem))
             {
-                if (targetItem.PlayItem.LengthInMilliseconds != duration.Value)
-                {
-                    targetItem.PlayItem.LengthInMilliseconds = duration.Value;
-                }
+                ReleaseMedia();
+                return;
             }
-
+            _mediaSource.CustomProperties.Add("nowPlayingItem", targetItem);
+            var duration = _mediaSource.Duration?.TotalMilliseconds;
+            if (duration > 0) targetItem.PlayItem.LengthInMilliseconds = duration.Value;
+            NowPlayingHashCode = Interlocked.Increment(ref _presentationGeneration);
+            MediaSystemControls.IsEnabled = true;
             Player.Source = _mediaSource;
         }
         catch (Exception e)
         {
+            ReleaseMedia();
+            if (version != Loads.Version || token.IsCancellationRequested) return;
             Player.Source = null;
-            PlayerOnMediaFailed(e.Message);
+            var local = targetItem.ItemType is HyPlayItemType.Local or HyPlayItemType.LocalProgressive ||
+                        targetItem.PlayItem.IsLocalFile;
+            var reason = e is PlaybackMessage or TrialOnlyException ? e.Message :
+                local ? "无法读取本地音频，请检查文件和访问权限。" :
+                e is OperationCanceledException ? "音源加载超时，请重试。" : "音源加载失败，请检查网络或音频格式。";
+            ReportPlaybackFailure(targetItem, reason, e is TrialOnlyException || local);
         }
     }
 
-    private static async Task<IStorageFile> HandleDownloadAsync(DownloadOperation dl, HyPlayItem item)
+    private sealed class PlaybackMessage : InvalidOperationException
     {
-        var process = new Progress<DownloadOperation>(ProgressCallback);
-        try
-        {
-            DownloadOperations.Add(item, dl);
-            await dl.StartAsync().AsTask(process);
-            DownloadOperations.Remove(item);
-            return dl.ResultFile;
-        }
-        catch (Exception E)
-        {
-            Common.AddToTeachingTipLists("下载错误 " + E.Message);
-            DownloadOperations.Remove(item);
-            return null;
-        }
-    }
-
-    private static void ProgressCallback(DownloadOperation obj)
-    {
-        if (obj.Progress.TotalBytesToReceive == 0)
-        {
-            Common.AddToTeachingTipLists("缓存文件下载错误", "下载错误 " + obj.CurrentWebErrorStatus);
-            return;
-        }
+        public PlaybackMessage(string message) : base(message) { }
     }
 
     public static async void Player_SourceChanged(MediaPlayer sender, object args)
     {
-        if (List.Count <= NowPlaying) return;
-        if (sender.Source == null || NowPlayingItem.PlayItem == null)
-        {
-            return;
-        }
-
-        var hashCodeWhenRequested = NowPlayingHashCode;
-        var playItemWhenRequested = NowPlayingItem;
+        var source = _mediaSource;
+        if (source == null || !ReferenceEquals(sender.Source, source) || NowPlaying < 0 || NowPlaying >= List.Count) return;
+        var current = NowPlayingItem;
+        var song = current?.PlayItem;
+        if (song == null || !ReferenceEquals(List[NowPlaying], current)) return;
+        var generation = NowPlayingHashCode;
+        bool Active() => ReferenceEquals(sender.Source, source) && ReferenceEquals(_mediaSource, source) &&
+                         generation == NowPlayingHashCode && ReferenceEquals(current, NowPlayingItem);
+        if (!Active() || !Transport.Attach(source, generation)) return;
         _ = SongFadeRequest(SongFadeEffectType.NextFadeIn);
-        //当加载一个新的播放文件时,此时你应当加载歌词和 SystemMediaTransportControls
-        //加载 SystemMediaTransportControls
-        if (NowPlayingItem.PlayItem != null)
+        try
         {
             _controlsDisplayUpdater.Type = MediaPlaybackType.Music;
-            _controlsDisplayUpdater.MusicProperties.Artist = NowPlayingItem.PlayItem.ArtistString;
-            _controlsDisplayUpdater.MusicProperties.AlbumTitle = NowPlayingItem.PlayItem.AlbumString;
-            _controlsDisplayUpdater.MusicProperties.Title = NowPlayingItem.PlayItem.Name;
-            _controlsDisplayUpdater.MusicProperties.TrackNumber = (uint)NowPlaying;
-            _controlsDisplayUpdater.MusicProperties.AlbumTrackCount = (uint)List.Count;
-            _controlsDisplayUpdater.MusicProperties.Genres.Clear();
+            var properties = _controlsDisplayUpdater.MusicProperties;
+            properties.Artist = song.ArtistString ?? "";
+            properties.AlbumTitle = song.AlbumString ?? "";
+            properties.Title = song.Name ?? "";
+            properties.TrackNumber = (uint)NowPlaying + 1;
+            properties.AlbumTrackCount = (uint)List.Count;
+            properties.Genres.Clear();
             _controlsDisplayUpdater.Thumbnail = null;
-            if (NowPlayingItem.ItemType == HyPlayItemType.Netease)
-                _controlsDisplayUpdater.MusicProperties.Genres.Add("NCM-" + NowPlayingItem.PlayItem.Id);
-            // 第一次刷新, 以便热词切歌词
+            if (current.ItemType == HyPlayItemType.Netease) properties.Genres.Add("NCM-" + song.Id);
             _controlsDisplayUpdater.Update();
-
-            //记录下当前播放位置
-            ApplicationData.Current.LocalSettings.Values["nowSongPointer"] = NowPlaying.ToString();
-            if (hashCodeWhenRequested == NowPlayingHashCode)
-            {
-                NotifyPlayItemChanged(playItemWhenRequested);
-            }
-
-            // 图片加载放在之后
-            if (CoverStream.Size == 0 && !Common.Setting.noImage)
-            {
-                await RefreshAlbumCover();
-            }
-
-            if (CoverStream.Size != 0)
-            {
-                if ((hashCodeWhenRequested == NowPlayingHashCode) && !Common.Setting.noImage)
-                {
-                    CoverStream.Seek(0);
-                    OnSongCoverChanged?.Invoke(hashCodeWhenRequested, CoverBuffer);
-                }
-            }
-
-            if (hashCodeWhenRequested == NowPlayingHashCode)
-            {
-                //加载歌词
-                _ = LoadLyrics(playItemWhenRequested);
-            }
-
-            //更新磁贴
-            if (hashCodeWhenRequested == NowPlayingHashCode)
-            {
-                CoverStream.Seek(0);
-                await RefreshTile(hashCodeWhenRequested, playItemWhenRequested, CoverStream);
-            }
-
-            if (hashCodeWhenRequested == NowPlayingHashCode)
-            {
-                // RASR 罪大恶极，害的磁贴怨声载道
-                CoverStream.Seek(0);
-                _controlsDisplayUpdater.Thumbnail = CoverStreamReference;
-                _controlsDisplayUpdater.Update();
-            }
-            //这里要判断这么多次的原因在于如果只判断一次的话，后面如果切歌是无法知晓的。所以只能用这个蠢方法
         }
+        catch (Exception) { /* SMTC is optional during suspension or audio device changes. */ }
+
+        if (!Active()) return;
+        AnnouncePlaying();
+        // A slow or unavailable cover must not delay synchronized lyrics.
+        _ = LoadLyrics(current, source);
+        try
+        {
+            var stream = CoverStream;
+            if (stream.Size == 0 && !Common.Setting.noImage) await RefreshAlbumCover();
+            if (!Active() || !ReferenceEquals(stream, CoverStream)) return;
+            if (stream.Size != 0 && CoverBuffer != null && !Common.Setting.noImage)
+            {
+                stream.Seek(0);
+                _ = OnSongCoverChanged?.Invoke(generation, CoverBuffer);
+            }
+            stream.Seek(0);
+            await RefreshTile(generation, current, stream);
+            if (!Active() || !ReferenceEquals(stream, CoverStream) || stream.Size == 0 || Common.Setting.noImage) return;
+            stream.Seek(0);
+            _controlsDisplayUpdater.Thumbnail = CoverStreamReference;
+            _controlsDisplayUpdater.Update();
+        }
+        catch (Exception) { /* The source may have changed while its image was loading. */ }
     }
 
     public static async Task RefreshAlbumCover()
     {
+        var current = NowPlayingItem;
+        var source = _mediaSource;
+        var stream = CoverStream;
+        var file = NowPlayingStorageFile;
+        const int limit = 12 * 1024 * 1024;
+        bool Active() => source != null && ReferenceEquals(Player.Source, source) && ReferenceEquals(stream, CoverStream) &&
+                         ReferenceEquals(current, NowPlayingItem);
         try
         {
-            if (NowPlayingItem.ItemType is HyPlayItemType.Local or HyPlayItemType.LocalProgressive)
+            if (current?.PlayItem == null || !Active()) return;
+            IBuffer buffer;
+            if (current.ItemType is HyPlayItemType.Local or HyPlayItemType.LocalProgressive)
             {
-                if (NowPlayingStorageFile != null)
+                var pictures = current.PlayItem.LocalFileTag?.Pictures;
+                if (Common.Setting.useTaglibPicture && pictures != null && pictures.Length > 0)
                 {
-                    if (!Common.Setting.useTaglibPicture || NowPlayingItem.PlayItem.LocalFileTag is null ||
-                        NowPlayingItem.PlayItem.LocalFileTag.Pictures.Length == 0)
-                    {
-                        if (NowPlayingStorageFile != null)
-                        {
-                            using var thumbnail =
-                                await NowPlayingStorageFile.GetThumbnailAsync(ThumbnailMode.MusicView, 3000);
-                            var buffer = new Buffer((uint)thumbnail.Size);
-                            await thumbnail.ReadAsync(buffer, (uint)thumbnail.Size, InputStreamOptions.None);
-                            await CoverStream.WriteAsync(buffer);
-                        }
-                        else
-                        {
-                            var file = await StorageFile.GetFileFromPathAsync("/Assets/icon.png");
-                            using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.MusicView, 3000);
-                            var buffer = new Buffer((uint)thumbnail.Size);
-                            await thumbnail.ReadAsync(buffer, (uint)thumbnail.Size, InputStreamOptions.None);
-                            await CoverStream.WriteAsync(buffer);
-                        }
-                    }
-                    else
-                    {
-                        var bufferByte = NowPlayingItem.PlayItem.LocalFileTag.Pictures[0].Data.Data;
-                        var buffer = bufferByte.AsBuffer();
-                        await CoverStream.WriteAsync(buffer);
-                    }
+                    var bytes = pictures[0].Data.Data;
+                    if (bytes.Length == 0 || bytes.Length > limit) return;
+                    buffer = bytes.AsBuffer();
+                }
+                else
+                {
+                    if (file == null) return;
+                    using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.MusicView, 1024);
+                    if (thumbnail == null || thumbnail.Size == 0 || thumbnail.Size > limit) return;
+                    buffer = await thumbnail.ReadAsync(new Buffer((uint)thumbnail.Size), (uint)thumbnail.Size, InputStreamOptions.None);
                 }
             }
             else
             {
-                string param = Common.IsInImmersiveMode
-                    ? StaticSource.PICSIZE_IMMERSIVEMODE_COVER
-                    : StaticSource.PICSIZE_AUDIO_PLAYER_COVER;
-                using var result =
-                    await Common.HttpClient.GetAsync(new Uri(NowPlayingItem.PlayItem.Album.cover + "?param=" + param));
-                if (!result.IsSuccessStatusCode)
+                var url = current.PlayItem.Album?.cover;
+                if (string.IsNullOrWhiteSpace(url)) return;
+                var param = Common.IsInImmersiveMode ? StaticSource.PICSIZE_IMMERSIVEMODE_COVER : StaticSource.PICSIZE_AUDIO_PLAYER_COVER;
+                var link = new Uri(url + (url.Contains("?") ? "&param=" : "?param=") + param);
+                if ((link.Scheme != "https" && link.Scheme != "http") || !string.IsNullOrEmpty(link.UserInfo)) return;
+                using var timeout = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(12));
+                using var response = await Common.HttpClient.GetAsync(link,
+                    System.Net.Http.HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                if (!Active() || !response.IsSuccessStatusCode || response.Content.Headers.ContentLength > limit) return;
+                using var input = await response.Content.ReadAsStreamAsync();
+                using var bytes = new MemoryStream();
+                var block = new byte[32768];
+                while (Active())
                 {
-                    throw new Exception("更新SMTC图片时发生异常");
+                    var length = await input.ReadAsync(block, 0, block.Length, timeout.Token);
+                    if (length <= 0) break;
+                    if (bytes.Length + length > limit) return;
+                    bytes.Write(block, 0, length);
                 }
-
-                var buffer = (await result.Content.ReadAsByteArrayAsync()).AsBuffer();
-                CoverBuffer = buffer;
-                CoverStream.Size = 0;
-                CoverStream.Seek(0);
-                await CoverStream.WriteAsync(buffer);
+                if (bytes.Length == 0 || !Active()) return;
+                buffer = bytes.ToArray().AsBuffer();
             }
+            if (!Active() || buffer == null || buffer.Length == 0) return;
+            stream.Size = 0;
+            stream.Seek(0);
+            await stream.WriteAsync(buffer);
+            if (Active()) CoverBuffer = buffer;
         }
-        catch (Exception)
-        {
-            //ignore
-        }
+        catch (Exception) { /* No cover is preferable to the previous track's cover. */ }
     }
 
-    public static void NotifyPlayItemChanged(HyPlayItem targetItem)
+    private static void AnnouncePlaying()
     {
-        OnPlayItemChange?.Invoke(targetItem);
+        var source = _mediaSource;
+        var generation = NowPlayingHashCode;
+        var item = NowPlayingItem;
+        if (item?.PlayItem == null || NowPlaying < 0 || NowPlaying >= List.Count ||
+            !ReferenceEquals(List[NowPlaying], item) || !Transport.FirstPlay(source, generation)) return;
+        if (OnlineItem(item) && _queueOwner == Common.PlaybackOwner)
+            HistoryManagement.AddNCSongHistory(item.PlayItem.Id);
+        OnPlayItemChange?.Invoke(item);
     }
 
     public static async Task RefreshTile(int hashCode, HyPlayItem targetItem, IRandomAccessStream coverStream)
@@ -1709,8 +1361,9 @@ public static class HyPlayList
             // Create the tile notification
             var tileNotif = new TileNotification(tileContent.GetXml());
 
-            // And send the notification to the primary tile
-            TileUpdateManager.CreateTileUpdaterForApplication().Update(tileNotif);
+            // A delayed encoder may have completed after the next selection.
+            if (hashCode == NowPlayingHashCode && ReferenceEquals(targetItem, NowPlayingItem))
+                TileUpdateManager.CreateTileUpdaterForApplication().Update(tileNotif);
         }
         catch (Exception ex)
         {
@@ -1720,180 +1373,122 @@ public static class HyPlayList
 
     private static async void PlaybackSession_PositionChanged(MediaPlaybackSession sender, object args)
     {
+        if (sender.Position >= TimeSpan.FromSeconds(5) && IsPlaying) Failures.Reset();
         OnPlayPositionChange?.Invoke(Player.PlaybackSession.Position);
         LoadLyricChange();
         await CheckMediaTimeRemaining();
     }
 
-    public static async Task CheckMediaTimeRemaining()
-    {
-        if (NowPlayingItem.PlayItem == null) return;
-        var nextFadeTime = TimeSpan.FromSeconds(Common.Setting.fadeNextTime);
-        if (!Common.Setting.advFade)
-        {
-            AdvFadeVolume = 1;
-            if (Player.PlaybackSession.Position.TotalMilliseconds >=
-                NowPlayingItem.PlayItem.LengthInMilliseconds - nextFadeTime.TotalMilliseconds)
-            {
-                UserRequestedChangingSong = false;
-                await SongFadeRequest(SongFadeEffectType.AutoNextFadeOut);
-            }
-            else if (AutoFadeProcessing)
-            {
-                AutoFadeProcessing = false;
-                FadeLocked = false;
-                await SongFadeRequest(SongFadeEffectType.PlayFadeIn);
-#if DEBUG
-                Debug.WriteLine("Unlocked");
-#endif
-            }
-        }
-        else
-        {
-            if (Player.PlaybackSession.Position.TotalMilliseconds >=
-                NowPlayingItem.PlayItem.LengthInMilliseconds - nextFadeTime.TotalMilliseconds)
-            {
-                await SongFadeRequest(SongFadeEffectType.AdvFadeOut);
-            }
-            else if (AutoFadeProcessing)
-            {
-                AutoFadeProcessing = false;
-                AdvFadeVolume = 1;
-                AdvFadeProcessStatus = false;
-                VolumeChangeProcess();
-            }
-        }
-    }
+    public static Task CheckMediaTimeRemaining() =>
+        Transport.UpdateTailAsync(Common.Setting.fadeNextTime, Common.Setting.advFade);
 
     static Timer highTimer = new Timer(10);
 
     private static void LoadLyricChange()
     {
-        if (LyricInfo.Lyrics.Count == 0) return;
-        if (LyricPos >= LyricInfo.Lyrics.Count || LyricPos < 0) LyricPos = 0;
-        var changed = false;
-        var realPos = Player.PlaybackSession.Position - LyricOffset;
-        if (LyricInfo.Lyrics[LyricPos].LyricLine.StartTime > realPos) //当感知到进度回溯时执行
-        {
-            LyricPos = LyricInfo.Lyrics.FindLastIndex(t => t.LyricLine.StartTime <= realPos) - 1;
-            if (LyricPos == -2) LyricPos = -1;
-            changed = true;
-        }
+        var song = LyricInfo;
+        var lines = song.Lyrics;
+        if (lines.Count == 0 || Player?.Source == null) return;
+        var previous = LyricPos;
+        var next = PlaybackTimeline.Active(lines, line => line.LyricLine.StartTime,
+            Player.PlaybackSession.Position - LyricOffset, previous);
+        if (previous == next || !ReferenceEquals(song, LyricInfo)) return;
+        LyricPos = next;
+        OnLyricChange?.Invoke();
+    }
 
+    private static void Player_CurrentStateChanged(MediaPlaybackSession sender, object args)
+    {
+        if (!ReferenceEquals(Player?.PlaybackSession, sender)) return;
+        var state = sender.PlaybackState;
         try
         {
-            if (LyricPos == 0 && LyricInfo.Lyrics.Count != 1) changed = false;
-            while (LyricInfo.Lyrics.Count > LyricPos + 1 &&
-                   LyricInfo.Lyrics[LyricPos + 1].LyricLine.StartTime <= realPos) //正常的滚歌词
+            MediaSystemControls.PlaybackStatus = state switch
             {
-                LyricPos++;
-                changed = true;
-            }
+                MediaPlaybackState.Playing => MediaPlaybackStatus.Playing,
+                MediaPlaybackState.Paused => MediaPlaybackStatus.Paused,
+                MediaPlaybackState.Opening or MediaPlaybackState.Buffering => MediaPlaybackStatus.Changing,
+                _ => MediaPlaybackStatus.Stopped
+            };
         }
-        catch
+        catch (Exception) { /* A suspended view can temporarily lack system controls. */ }
+        if (state == MediaPlaybackState.Playing)
         {
-            // ignored
+            AnnouncePlaying();
+            OnPlay?.Invoke();
         }
+        else if (state == MediaPlaybackState.Paused) OnPause?.Invoke();
+    }
 
+    private static async Task LoadLyrics(HyPlayItem hpi, MediaSource source)
+    {
+        bool Current() => ReferenceEquals(Player.Source, source) && ReferenceEquals(_mediaSource, source) &&
+                          ReferenceEquals(NowPlayingItem, hpi);
 
-        if (changed)
+        void Present(PureLyricInfo parsed, List<SongLyric> lines)
         {
+            if (!Current()) return;
+            if (lines.Count == 0) lines.Add(SongLyric.NoLyric);
+            if (lines[0].LyricLine.StartTime > TimeSpan.Zero)
+                lines.Insert(0, new SongLyric { LyricLine = new LrcLyricsLine("", TimeSpan.Zero) });
+            var next = new LyricInfo
+            {
+                Lyrics = lines, LyricMetadata = parsed.LyricMetadata,
+                SongMetadata = parsed.SongMetadata, PureLyricInfo = parsed
+            };
+            if (!Current()) return;
+            LyricPos = 0;
+            LyricInfo = next;
+            LyricPos = PlaybackTimeline.Active(lines, line => line.LyricLine.StartTime,
+                Player.PlaybackSession.Position - LyricOffset, 0);
+            OnLyricLoaded?.Invoke();
             OnLyricChange?.Invoke();
         }
-    }
 
-    private static void Player_CurrentStateChanged(MediaPlayer sender, object args)
-    {
-        //先通知 SystemMediaTransportControls
-        MediaSystemControls.PlaybackStatus = Player.PlaybackSession.PlaybackState switch
+        if (!Current()) return;
+        var parsed = new PureLyricInfo();
+        try
         {
-            MediaPlaybackState.Playing => MediaPlaybackStatus.Playing,
-            MediaPlaybackState.Paused => MediaPlaybackStatus.Paused,
-            _ => MediaSystemControls.PlaybackStatus
-        };
+            if (hpi.ItemType == HyPlayItemType.Netease)
+                parsed = await LoadNcLyric(hpi);
+            else if (hpi.ItemType == HyPlayItemType.Local && !string.IsNullOrEmpty(hpi.PlayItem.Url))
+                parsed.PureLyrics = await FileIO.ReadTextAsync(
+                    await StorageFile.GetFileFromPathAsync(Path.ChangeExtension(hpi.PlayItem.Url, "lrc")));
+            if (!Current()) return;
 
-        if (Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing)
-            OnPlay?.Invoke();
-        else
-            OnPause?.Invoke();
-    }
+            var lines = new List<SongLyric>();
+            if (parsed is KaraokLyricInfo && Common.Setting.karaokLyric)
+                try { lines = Utils.ConvertKaraok(parsed); }
+                catch (Exception) { /* A malformed word track should not suppress ordinary LRC. */ }
+            var karaoke = lines.Count != 0;
+            if (!karaoke) lines = Utils.ConvertPureLyric(parsed.PureLyrics, hpi.ItemType == HyPlayItemType.Local);
 
-    private static async Task LoadLyrics(HyPlayItem hpi)
-    {
-        var pureLyricInfo = new PureLyricInfo();
-        var unionTranslation = false;
-        switch (hpi.ItemType)
-        {
-            case HyPlayItemType.Netease:
-                pureLyricInfo = await LoadNcLyric(hpi);
-                break;
-            case HyPlayItemType.Local:
+            if (lines.Count != 0)
+            {
                 try
                 {
-                    var folder =
-                        StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(NowPlayingItem.PlayItem.Url));
-                    var fileName = Path.GetFileNameWithoutExtension(NowPlayingItem.PlayItem.Url);
-                    pureLyricInfo = new PureLyricInfo
-                    {
-                        PureLyrics = await FileIO.ReadTextAsync(
-                            await StorageFile.GetFileFromPathAsync(Path.ChangeExtension(NowPlayingItem.PlayItem.Url,
-                                "lrc")))
-                    };
-                    unionTranslation = true;
+                    if (karaoke && parsed is KaraokLyricInfo timed && !string.IsNullOrWhiteSpace(timed.YrTrLyrics))
+                        Utils.ConvertYrcTranslation(timed, lines);
+                    else Utils.ConvertTranslation(parsed.TrLyrics, lines);
                 }
-                catch
-                {
-                    pureLyricInfo = new PureLyricInfo();
-                }
-
-                break;
+                catch (Exception) { /* Translations are optional. */ }
+                try { await Utils.ConvertRomaji(parsed, lines); }
+                catch (Exception) { /* Missing transliteration must not hide the original. */ }
+            }
+            Present(parsed, lines);
         }
-
-        //先进行歌词转换以免被搞
-        if (pureLyricInfo is not KaraokLyricInfo || !Common.Setting.karaokLyric)
+        catch (Exception)
         {
-            LyricInfo.Lyrics = Utils.ConvertPureLyric(pureLyricInfo.PureLyrics, unionTranslation);
+            if (Current()) Present(new PureLyricInfo(), new List<SongLyric> { SongLyric.NoLyric });
         }
-        else
-        {
-            LyricInfo.Lyrics = Utils.ConvertKaraok(pureLyricInfo);
-        }
-
-        if (LyricInfo.Lyrics.Count == 0)
-        {
-            if (Common.Setting.showComposerInLyric)
-                LyricInfo.Lyrics.Add(new SongLyric
-                {
-                    LyricLine = new LrcLyricsLine(pureLyricInfo.PureLyrics, TimeSpan.Zero)
-                });
-        }
-        else
-        {
-            if (pureLyricInfo is not KaraokLyricInfo karaoke)
-                Utils.ConvertTranslation(pureLyricInfo.TrLyrics, LyricInfo.Lyrics);
-            else Utils.ConvertYrcTranslation(karaoke, LyricInfo.Lyrics);
-            await Utils.ConvertRomaji(pureLyricInfo, LyricInfo.Lyrics);
-
-            if (LyricInfo.Lyrics.Count != 0 && LyricInfo.Lyrics[0].LyricLine.StartTime != TimeSpan.Zero)
-                LyricInfo.Lyrics.Insert(0,
-                    new SongLyric { LyricLine = new LrcLyricsLine(string.Empty, TimeSpan.Zero) });
-        }
-
-        LyricInfo.LyricMetadata = pureLyricInfo.LyricMetadata;
-        LyricInfo.SongMetadata = pureLyricInfo.SongMetadata;
-        LyricInfo.PureLyricInfo = pureLyricInfo;
-
-        LyricPos = 0;
-
-        OnLyricLoaded?.Invoke();
-        OnLyricChange?.Invoke();
 
         try
         {
-            if (Common.Setting.enableAmllTtmlDb && hpi.ItemType == HyPlayItemType.Netease)
+            if (Current() && Common.Setting.enableAmllTtmlDb && hpi.ItemType == HyPlayItemType.Netease)
             {
                 var ttml = await Common.HttpClient!.GetStringAsync(
                     $"https://gcore.jsdelivr.net/gh/Steve-xmh/amll-ttml-db@main/ncm-lyrics/{hpi.PlayItem.Id}.ttml");
+                if (!Current()) return;
                 var ttmlConverter = new AppleSyllableConverter();
                 var lrcConverter = new LrcConverter();
                 var lrcTranslationConverter = new LrcTranslationEnhancer();
@@ -1926,14 +1521,12 @@ public static class HyPlayList
                     SongMetadata = []
                 };
 
-                LyricInfo.Lyrics = Utils.ConvertPureLyric(ttmlLyric.PureLyrics, true);
-                Utils.ConvertTranslation(ttmlLyric.TrLyrics, LyricInfo.Lyrics);
-                LyricInfo.LyricMetadata = ttmlLyric.LyricMetadata;
-                LyricInfo.SongMetadata = ttmlLyric.SongMetadata;
-                LyricInfo.PureLyricInfo = ttmlLyric;
-
-                OnLyricLoaded?.Invoke();
-                OnLyricChange?.Invoke();
+                var enhanced = Utils.ConvertPureLyric(ttmlLyric.PureLyrics, true);
+                if (enhanced.Count > 0)
+                {
+                    Utils.ConvertTranslation(ttmlLyric.TrLyrics, enhanced);
+                    Present(ttmlLyric, enhanced);
+                }
             }
         }
         catch
@@ -1981,13 +1574,14 @@ public static class HyPlayList
 
                 string CleanLrc(string text)
                 {
+                    if (string.IsNullOrEmpty(text)) return "";
                     return string.Join('\n',
                         text.Split("\n")
                             .Where(t => !t.StartsWith("{")).ToArray());
                 }
 
 
-                if (lyricResult.Value?.YunLyric?.Lyric is null)
+                if (string.IsNullOrWhiteSpace(lyricResult.Value?.YunLyric?.Lyric))
                 {
                     lrc = CleanLrc(lyricResult.Value?.Lyric?.Lyric);
                     romaji = lyricResult.Value?.RomajiLyric?.Lyric;
@@ -2075,34 +1669,36 @@ public static class HyPlayList
     public static HyPlayItem AppendNcSong(NCSong ncSong, int position = -1)
     {
         var hpi = LoadNcSong(ncSong);
-        if (List.Contains(hpi))
-        {
-            return hpi;
-        }
+        if (hpi?.PlayItem == null) return null;
+        if (Common.IsInFm) ExitFeed();
+        var existing = List.FirstOrDefault(item => item?.PlayItem != null && !item.PlayItem.IsLocalFile &&
+            item.ItemType == hpi.ItemType && item.PlayItem.Id == hpi.PlayItem.Id);
+        if (existing != null) return existing;
 
         if (position < 0)
             position = List.Count;
-        if (hpi != null)
-            List.Insert(position, hpi);
+        if (position > List.Count) position = List.Count;
+        if (position <= NowPlaying && NowPlaying < List.Count) NowPlaying++;
+        if (List.Count == 0) NowPlaying = -1;
+        List.Insert(position, hpi);
         SongAppendDone();
         return hpi;
     }
 
     public static List<HyPlayItem> AppendNcSongRange(List<NCSong> ncSongs, int position = -1)
     {
+        if (ncSongs == null || !ncSongs.Any(s => s?.IsAvailable == true)) return new List<HyPlayItem>();
+        if (Common.IsInFm) ExitFeed();
         if (position < 0)
             position = List.Count;
-        var insertList = ncSongs.Select(LoadNcSong).Where(t => !List.Contains(t)).ToList();
-        if (NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating)
-        {
-            insertList = insertList.Except(List, new HyPlayerItemComparer()).ToList();
-            // 防止重新打乱列表
-            if (insertList.Count <= 0)
-            {
-                return insertList;
-            }
-        }
-
+        var known = new HashSet<string>(List.Where(item => item?.PlayItem != null && !item.PlayItem.IsLocalFile)
+            .Select(item => item.ItemType + ":" + item.PlayItem.Id), StringComparer.Ordinal);
+        var insertList = ncSongs.Where(song => song != null && song.IsAvailable && known.Add(song.Type + ":" + song.sid))
+            .Select(LoadNcSong).Where(item => item?.PlayItem != null).ToList();
+        if (insertList.Count == 0) return insertList;
+        if (position > List.Count) position = List.Count;
+        if (position <= NowPlaying && NowPlaying < List.Count) NowPlaying += insertList.Count;
+        if (List.Count == 0) NowPlaying = -1;
         List.InsertRange(position, insertList);
         SongAppendDone();
         return insertList;
@@ -2145,6 +1741,7 @@ public static class HyPlayList
         {
             Type = ncSong.Type,
             InfoTag = ncSong.alias,
+            DetailPending = ncSong.DetailPending,
             Album = ncSong.Album,
             Artist = ncSong.Artist,
             //SubExt = token["type"].ToString(),
@@ -2158,6 +1755,58 @@ public static class HyPlayList
             //size = token["size"].ToString(),
             //md5 = token["md5"].ToString()
         };
+    }
+
+    /// <summary>Commit an already validated, ordered map selection without reloading a common current song.</summary>
+    public static void PlayAtlasSelection(IList<NCSong> selected, string firstId) =>
+        PlayOrderedSelection(selected, firstId, "atlas");
+
+    internal static long PlaybackIntent => Loads.Version;
+    internal static void PlayOrderedSelection(IList<NCSong> selected, string firstId, string origin)
+    {
+        if (selected == null || selected.Count == 0) throw new InvalidOperationException("请选择歌曲。");
+        var next = new List<HyPlayItem>(selected.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var song in selected)
+        {
+            if (!Pages.MusicAtlasId.IsValid(song?.sid) || !seen.Add(song.sid)) throw new InvalidOperationException("选曲中包含无效或重复的歌曲。");
+            next.Add(LoadNcPlayItem(NCSongToPlayItem(song)));
+        }
+        var index = next.FindIndex(x => x.PlayItem?.Id == firstId);
+        if (index < 0) throw new InvalidOperationException("所选歌曲不在当前分类中。");
+
+        var current = NowPlayingItem;
+        var player = Player.PlaybackSession;
+        var same = OnlineItem(current) && current.PlayItem.Id == firstId &&
+                   (_queueOwner == null || _queueOwner == Common.PlaybackOwner);
+        var keep = same && Player.Source != null && ReferenceEquals(Player.Source, _mediaSource) &&
+                   _mediaSource.IsOpen && (player.NaturalDuration <= TimeSpan.Zero || player.Position < player.NaturalDuration) &&
+                   player.PlaybackState is MediaPlaybackState.Playing or MediaPlaybackState.Paused or MediaPlaybackState.Buffering;
+        var loading = same && Player.Source == null && Loads.Loading;
+        var resume = same && Player.Source == null && ReferenceEquals(current, _resumeItem);
+        if ((keep || loading) && PlaySourceId == origin && NowPlaying == index &&
+            List.Select(x => x?.PlayItem?.Id).SequenceEqual(next.Select(x => x.PlayItem.Id)))
+        {
+            if (keep && (!IsPlaying || Loads.Paused)) _ = SongFadeRequest(SongFadeEffectType.PlayFadeIn);
+            return;
+        }
+
+        // Commit once. Preserve a live decoder or an in-flight request, and carry a silent
+        // restore cursor to the new slot even when the map has more complete metadata.
+        if (!keep && !loading) Loads.Invalidate();
+        Failures.Reset();
+        if (keep || loading || resume && next[index].PlayItem.DetailPending) next[index] = current;
+        if (resume) _resumeItem = next[index];
+        List.Clear();
+        List.AddRange(next);
+        PlaySourceId = origin;
+        NowPlaying = index;
+        SongAppendDone(firstId);
+        if (keep)
+        {
+            if (!IsPlaying || Loads.Paused) _ = SongFadeRequest(SongFadeEffectType.PlayFadeIn);
+        }
+        else if (!loading) SongMoveTo(index);
     }
 
     public static void AppendNcSongs(IList<NCSong> ncSongs, bool needRemoveList = true, bool resetPlaying = true,
@@ -2182,246 +1831,29 @@ public static class HyPlayList
         }
     }
 
-    public static async Task<bool> AppendNcSource(string sourceId)
-    {
-        /*  歌单: pl + 歌单ID (e.g. pl123456)
-         *  单曲: ns + 歌曲ID (e.g. ns1515584)
-         *  专辑: al + 专辑ID(e.g.al552255)
-         *  歌手热门: sh + 歌手ID(e.g sh25151)
-         *  歌手全部: sa + 歌手ID e.g.sa245144
-         *  电台: rd + 电台ID  e.g.rd5274522
-         *  最近播放: rc + 随机数字
-         */
-        try
-        {
-            var prefix = sourceId.Substring(0, 2);
-            switch (prefix)
-            {
-                case "pl":
-                    await AppendPlayList(sourceId.Substring(2, sourceId.Length - 2));
-                    return true;
-                case "ns":
-                    var result = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.SongDetailApi,
-                        new SongDetailRequest()
-                        {
-                            Id = sourceId.Substring(2, sourceId.Length - 2)
-                        });
-                    if (result.IsError)
-                    {
-                        Common.AddToTeachingTipLists("获取歌曲信息失败", result.Error.Message);
-                        return false;
-                    }
-                    else
-                    {
-                        if (result.Value?.Songs is not { Length: > 0 })
-                        {
-                            Common.AddToTeachingTipLists("获取歌曲信息失败", "歌曲信息为空");
-                            return false;
-                        }
-
-                        AppendNcSong(result.Value.Songs?[0].MapToNcSong());
-                    }
-
-                    return true;
-                case "al":
-                    await AppendAlbum(sourceId.Substring(2, sourceId.Length - 2));
-                    return true;
-                case "sh":
-                    await AppendSingerHot(sourceId.Substring(2, sourceId.Length - 2));
-                    return true;
-                case "sa":
-                    await AppendSingerHot(sourceId.Substring(2, sourceId.Length - 2));
-                    return true;
-                case "rd":
-                    await AppendRadioList(sourceId.Substring(2, sourceId.Length - 2));
-                    return true;
-                default:
-                    return false;
-            }
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-            return false;
-        }
-    }
-
-    private static async Task<bool> AppendSingerHot(string id)
-    {
-        try
-        {
-            var j1 = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.ArtistTopSongApi,
-                new ArtistTopSongRequest
-                {
-                    ArtistId = id
-                });
-            if (j1.IsError)
-            {
-                Common.AddToTeachingTipLists("获取歌手热门歌曲失败", j1.Error.Message);
-                return false;
-            }
-
-            var list = j1.Value.Songs?.Select(t => t.MapToNcSong()).ToList();
-            AppendNcSongs(list, false);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-
-        return false;
-    }
-
-    private static async Task<bool> AppendAlbum(string albumId)
-    {
-        try
-        {
-            var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.AlbumApi,
-                new AlbumRequest()
-                {
-                    Id = albumId
-                });
-
-
-            if (json.IsError)
-            {
-                Common.AddToTeachingTipLists("获取专辑信息失败", json.Error.Message);
-                return false;
-            }
-
-            AppendNcSongs(json.Value.Songs?.Select(t => t.MapToNcSong()).ToList(), false);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-
-        return false;
-    }
-
-    public static async Task<bool> AppendRadioList(string radioId, bool asc = false)
-    {
-        try
-        {
-            bool? hasMore = true;
-            var page = 0;
-            while (hasMore is true)
-                try
-                {
-                    var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.DjChannelProgramsApi,
-                        new DjChannelProgramsRequest()
-                        {
-                            RadioId = radioId,
-                            Offset = page * 100,
-                            Limit = 100,
-                            Asc = asc
-                        });
-                    if (json.IsError)
-                    {
-                        Common.AddToTeachingTipLists("获取电台节目失败", json.Error.Message);
-                        return false;
-                    }
-
-                    hasMore = json.Value is { Data.More: true };
-                    if (json.Value?.Data?.Programs is { Length: > 0 })
-                        AppendNcSongs(
-                            json.Value.Data.Programs.Select(t => (NCSong)t.MapToNCFmItem()).ToList(),
-                            false);
-                }
-                catch (Exception ex)
-                {
-                    Common.AddToTeachingTipLists(ex.Message,
-                        (ex.InnerException ?? new Exception()).Message);
-                }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-
-        return false;
-    }
-
-    public static async Task<bool> AppendPlayList(string playlistId)
-    {
-        try
-        {
-            var detailResponse = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistTracksGetApi,
-                new PlaylistTracksGetRequest() { Id = playlistId });
-
-            var nowIndex = 0;
-            if (detailResponse.IsError)
-            {
-                Common.AddToTeachingTipLists("获取歌单失败", detailResponse.Error.Message);
-                return false;
-            }
-
-            var trackIds = detailResponse.Value.Playlist?.TrackIds?.Select(t => t.Id).ToList() ?? [];
-            while (nowIndex * 500 < trackIds.Count)
-            {
-                var nowIds = trackIds.GetRange(nowIndex * 500,
-                    Math.Min(500, trackIds.Count - nowIndex * 500));
-                try
-                {
-                    var songResponse = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongDetailApi,
-                        new SongDetailRequest() { IdList = nowIds });
-                    if (songResponse.IsError)
-                    {
-                        Common.AddToTeachingTipLists("获取歌曲失败", songResponse.Error.Message);
-                    }
-
-                    nowIndex++;
-                    var privileges = songResponse.Value?.Privileges ?? [];
-                    var songs = songResponse.Value?.Songs ?? [];
-                    var result = new List<NCSong>();
-                    if (privileges is null) return false;
-                    for (var i = 0; i < privileges.Length; i++)
-                    {
-                        if (privileges[i].St == 0)
-                        {
-                            result.Add(songs[i].MapToNcSong());
-                        }
-                    }
-
-                    AppendNcSongs(result, false);
-                }
-                catch (Exception ex)
-                {
-                    Common.AddToTeachingTipLists(ex.Message,
-                        (ex.InnerException ?? new Exception()).Message);
-                }
-            }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-
-        return false;
-    }
-
     public static async Task<bool> AppendStorageFile(StorageFile sf, bool nocheck163 = false)
     {
-        List.Add(await LoadStorageFile(sf));
+        List.Add(await LoadStorageFile(sf, nocheck163));
         return true;
     }
 
-    public static async Task<HyPlayItem> LoadStorageFile(StorageFile sf, bool nocheck163 = false)
+    public static async Task<HyPlayItem> LoadStorageFile(StorageFile sf, bool nocheck163 = false,
+        System.Threading.CancellationToken token = default)
     {
-        var abstraction = new UwpStorageFileAbstraction(sf);
-        var tagFile = File.Create(abstraction);
-        if (nocheck163 ||
-            !The163KeyHelper.TryGetMusicInfo(tagFile.Tag, out var mi))
+        if (sf == null) throw new ArgumentNullException(nameof(sf));
+        var ensureAccess = Common.Setting.safeFileAccess || sf.Provider?.Id == "network" || string.IsNullOrWhiteSpace(sf.Path);
+        var item = await LocalAudioCatalog.ReadAsync(sf, tagFile => MapLocalTags(sf, tagFile, nocheck163), token);
+        if (ensureAccess) item.PlayItem.DontSetLocalStorageFile = sf;
+        return item;
+    }
+
+    private static HyPlayItem MapLocalTags(StorageFile sf, TagLib.File tagFile, bool nocheck163)
+    {
+        if (nocheck163 || !The163KeyHelper.TryGetMusicInfo(tagFile.Tag, out var mi) ||
+            string.IsNullOrWhiteSpace(mi?.musicName))
         {
-            //TagLib.File afi = TagLib.File.Create(new UwpStorageFileAbstraction(sf), ReadStyle.Average);
-            var songPerformersList = tagFile.Tag.Performers
-                .Select(t => new NCArtist { name = t, Type = HyPlayItemType.Local }).ToList();
+            var songPerformersList = (tagFile.Tag.Performers ?? Array.Empty<string>())
+                .Where(name => !string.IsNullOrWhiteSpace(name)).Select(t => new NCArtist { name = t, Type = HyPlayItemType.Local }).ToList();
             if (songPerformersList.Count == 0)
             {
                 songPerformersList.Add(new NCArtist { name = "未知歌手", Type = HyPlayItemType.Local });
@@ -2434,14 +1866,14 @@ public static class HyPlayList
                     IsLocalFile = true,
                     LocalFileTag = tagFile.Tag,
                     Bitrate = tagFile.Properties.AudioBitrate,
-                    InfoTag = sf.Provider.DisplayName,
+                    InfoTag = sf.Provider?.DisplayName ?? "本地音乐",
                     Id = null,
-                    Name = tagFile.Tag.Title,
+                    Name = string.IsNullOrWhiteSpace(tagFile.Tag.Title) ? sf.DisplayName : tagFile.Tag.Title,
                     Type = HyPlayItemType.Local,
                     Artist = songPerformersList,
                     Album = new NCAlbum
                     {
-                        name = tagFile.Tag.Album
+                        name = string.IsNullOrWhiteSpace(tagFile.Tag.Album) ? "未知专辑" : tagFile.Tag.Album
                     },
                     TrackId = (int)tagFile.Tag.Track,
                     CDName = "01",
@@ -2452,14 +1884,8 @@ public static class HyPlayList
                 },
                 ItemType = HyPlayItemType.Local
             };
-            if (sf.Provider.Id == "network" || Common.Setting.safeFileAccess)
-                hyPlayItem.PlayItem.DontSetLocalStorageFile = sf;
-            tagFile.Dispose();
-            abstraction.Dispose();
             return hyPlayItem;
         }
-
-        if (string.IsNullOrEmpty(mi.musicName)) return await LoadStorageFile(sf, true);
 
         var hpi = new PlayItem
         {
@@ -2481,15 +1907,11 @@ public static class HyPlayList
             Name = mi.musicName,
             TrackId = (int)tagFile.Tag.Track,
             CDName = "01",
-            InfoTag = sf.Provider.DisplayName
+            InfoTag = sf.Provider?.DisplayName ?? "本地音乐"
         };
         hpi.Artist = mi.artist
             .Select(t => new NCArtist { name = t[0].ToString(), id = t[1].ToString() })
             .ToList();
-        if (sf.Provider.Id == "network")
-            hpi.DontSetLocalStorageFile = sf;
-        tagFile.Dispose();
-        abstraction.Dispose();
         return new HyPlayItem
         {
             ItemType = HyPlayItemType.Local,
@@ -2499,40 +1921,13 @@ public static class HyPlayList
 
     public static Task CreateShufflePlayLists(string currentSongId = "-1")
     {
+        var pinned = currentSongId == "-1" ? -1 : List.FindIndex(item => item?.PlayItem?.Id == currentSongId);
+        int[] indices;
+        lock (QueueRandom) indices = PlaybackOrder.Shuffle(List.Count, pinned, QueueRandom);
         ShuffleList.Clear();
-        ShufflingIndex = 0;
-        if (List.Count != 0)
-        {
-            HashSet<int> shuffledNumbers = new();
-            bool hasSpecifiedCorrectCurrentSong = false;
-            if (currentSongId != "-1")
-            {
-                int playItemIndex = List.FindIndex(s => s.ToNCSong().sid == currentSongId);
-                if (playItemIndex != -1)
-                {
-                    shuffledNumbers.Add(playItemIndex);
-                    ShuffleList.Add(playItemIndex);
-                    hasSpecifiedCorrectCurrentSong = true;
-                }
-            }
-
-            while (shuffledNumbers.Count < List.Count)
-            {
-                var buffer = Guid.NewGuid().ToByteArray();
-                var seed = BitConverter.ToInt32(buffer, 0);
-                var random = new Random(seed);
-                var indexShuffled = random.Next(List.Count);
-                if (shuffledNumbers.Add(indexShuffled))
-                    ShuffleList.Add(indexShuffled);
-            }
-
-            if (NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating)
-            {
-                ShufflingIndex = hasSpecifiedCorrectCurrentSong ? 0 : ShuffleList.IndexOf(NowPlaying);
-            }
-        }
-
-        // Call 一下来触发前端显示的播放列表更新
+        ShuffleList.AddRange(indices);
+        ShufflingIndex = pinned >= 0 ? 0 : ShuffleList.IndexOf(NowPlaying);
+        QueueChanged();
         _ = Common.Invoke(() => OnPlayListAddDone?.Invoke(true));
         return Task.CompletedTask;
     }
@@ -2571,22 +1966,19 @@ public static class Utils
 {
     public static List<SongLyric> ConvertPureLyric(string lyricAllText, bool hasTranslationsInLyricText = false)
     {
-        using var parsedlyrics = LrcParser.ParseLrc(lyricAllText.AsSpan());
-        return parsedlyrics.Lines.OrderBy(t => t.StartTime).Select(lyricsLine => new SongLyric
-                { LyricLine = lyricsLine, Translation = null })
-            .ToList();
+        return PlaybackTimeline.Parse(lyricAllText, true).Select(row => new SongLyric
+        {
+            LyricLine = new LrcLyricsLine(row.Text, TimeSpan.FromMilliseconds(row.Time))
+        }).ToList();
     }
 
     public static void ConvertTranslation(string lyricAllText, List<SongLyric> lyrics)
     {
-        using var parsedlyrics = LrcParser.ParseLrc(lyricAllText.AsSpan());
-        foreach (var lyricsLine in parsedlyrics.Lines)
-        foreach (var songLyric in lyrics.Where(songLyric =>
-                     songLyric.LyricLine.StartTime == lyricsLine.StartTime))
-        {
-            songLyric.Translation = lyricsLine.CurrentLyric;
-            break;
-        }
+        if (string.IsNullOrWhiteSpace(lyricAllText) || lyrics.Count == 0) return;
+        var matches = PlaybackTimeline.Align(lyrics.Select(line => (long)line.LyricLine.StartTime.TotalMilliseconds).ToArray(),
+            PlaybackTimeline.Parse(lyricAllText));
+        for (var i = 0; i < lyrics.Count; i++)
+            if (matches[i] != null && matches[i] != lyrics[i].LyricLine.CurrentLyric) lyrics[i].Translation = matches[i];
     }
 
     public static void ConvertYrcTranslation(KaraokLyricInfo lyricInfo, List<SongLyric> lyrics)

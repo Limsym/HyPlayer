@@ -7,8 +7,22 @@
     <Content Include="Assets\MusicAtlas\genres.json" />
     <Compile Include="Pages\MusicAtlasGenres.cs" />
     <Compile Include="Pages\MusicAtlasState.cs" />
+    <Compile Include="Pages\MusicAtlasDocument.cs" />
+    <Compile Include="Pages\PlaylistAddress.cs" />
+    <Compile Include="Pages\AccountSession.cs" />
+    <Compile Include="Pages\SearchCursor.cs" />
+    <Compile Include="Pages\MusicAtlasBrowser.cs" />
+    <Compile Include="Pages\MusicAtlasSnapshot.cs" />
+    <Compile Include="Pages\MusicAtlasTrack.cs" />
+    <Compile Include="Pages\MusicAtlasSongs.cs" />
+    <Compile Include="Pages\MusicAtlasFiles.cs" />
+    <Compile Include="Pages\MusicAtlasStore.cs" />
+    <Compile Include="Pages\MusicAtlasTransfer.cs" />
+    <Content Include="..\MusicAtlasData\classifications.json"><Link>Assets\MusicAtlas\classifications.json</Link></Content>
     <Compile Include="Pages\MusicAtlasSongDialog.cs" />
+    <Compile Include="Pages\MusicAtlasAppearance.cs" />
     <Compile Include="Pages\MusicAtlasPlaylistCache.cs" />
+    <Compile Include="Pages\MusicAtlasIndex.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -122,6 +136,7 @@
     <Compile Include="Classes\UpdateManager.cs" />
     <Compile Include="Classes\UserDisplay.cs" />
     <Compile Include="Common.cs" />
+    <Compile Include="HistoryManagement.cs" />
     <Compile Include="Controls\ArtistSelectDialog.xaml.cs">
       <DependentUpon>ArtistSelectDialog.xaml</DependentUpon>
     </Compile>
@@ -158,6 +173,9 @@
     <Compile Include="Controls\SelectableTextBox.xaml.cs">
       <DependentUpon>SelectableTextBox.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Controls\PlaylistEntry.xaml.cs">
+      <DependentUpon>PlaylistEntry.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Controls\SimpleLinerList.xaml.cs">
       <DependentUpon>SimpleLinerList.xaml</DependentUpon>
     </Compile>
@@ -172,6 +190,27 @@
     </Compile>
     <Compile Include="HyPlayControl\DownloadManager.cs" />
     <Compile Include="HyPlayControl\HyPlayList.cs" />
+    <Compile Include="HyPlayControl\PlaybackOrder.cs" />
+    <Compile Include="HyPlayControl\PlaybackRequests.cs" />
+    <Compile Include="HyPlayControl\PlaybackCache.cs" />
+    <Compile Include="HyPlayControl\PlaybackMedia.cs" />
+    <Compile Include="HyPlayControl\PlaybackFade.cs" />
+    <Compile Include="HyPlayControl\PlaybackControls.cs" />
+    <Compile Include="HyPlayControl\PlaybackLikes.cs" />
+    <Compile Include="HyPlayControl\PlaybackCatalog.cs" />
+    <Compile Include="HyPlayControl\PlaybackFeed.cs" />
+    <Compile Include="HyPlayControl\PlaybackRecommendations.cs" />
+    <Compile Include="HyPlayControl\PlaylistDirectory.cs" />
+    <Compile Include="HyPlayControl\LocalAudioCatalog.cs" />
+    <Compile Include="HyPlayControl\PlaybackFilter.cs" />
+    <Compile Include="HyPlayControl\PlaybackTimeline.cs" />
+    <Compile Include="HyPlayControl\PlaybackHistory.cs" />
+    <Compile Include="HyPlayControl\QueueEdit.cs" />
+    <Compile Include="HyPlayControl\PlaybackJournal.cs" />
+    <Compile Include="HyPlayControl\PlaybackSessionHistory.cs" />
+    <Compile Include="HyPlayControl\PlaybackOnline.cs" />
+    <Compile Include="HyPlayControl\PlaybackSources.cs" />
+    <Compile Include="HyPlayControl\PlaybackQueueSnapshot.cs" />
     <Compile Include="Controls\LyricControl\LyricControl.Properties.cs" />
     <Compile Include="Controls\LyricControl\LyricControl.xaml.cs">
       <DependentUpon>LyricControl.xaml</DependentUpon>
@@ -442,6 +481,7 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="Controls\PlaylistEntry.xaml" />
     <Page Include="Controls\SimpleLinerList.xaml" />
     <Page Include="Controls\SongListSelect.xaml">
       <Generator>MSBuild:Compile</Generator>

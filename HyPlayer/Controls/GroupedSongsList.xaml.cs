@@ -6,7 +6,6 @@ using HyPlayer.Pages;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -50,8 +49,8 @@ public sealed partial class GroupedSongsList : IDisposable
     public GroupedSongsList()
     {
         InitializeComponent();
-        HyPlayList.OnPlayItemChange += HyPlayListOnOnPlayItemChange;
-        _ = IndicateNowPlayingItem();
+        Loaded += Grouped_Loaded;
+        Unloaded += Grouped_Unloaded;
     }
 
     public CollectionViewSource GroupedSongs
@@ -93,45 +92,40 @@ public sealed partial class GroupedSongsList : IDisposable
         set => SetValue(ListSourceProperty, value);
     }
 
-    private async Task IndicateNowPlayingItem()
+    private bool _listening;
+
+    private void Grouped_Loaded(object sender, RoutedEventArgs e)
     {
-        var tryCount = 5;
-        while (--tryCount > 0)
-        {
-            SongContainer.SelectedItem = null;
-            await Task.Delay(TimeSpan.FromSeconds(2));
-            try
-            {
-                HyPlayListOnOnPlayItemChange(HyPlayList.NowPlayingItem);
-                break;
-            }
-            catch (Exception)
-            {
-                // ignored
-            }
-        }
+        if (disposedValue || _listening) return;
+        _listening = true;
+        HyPlayList.OnPlayItemChange += HyPlayListOnOnPlayItemChange;
+        HyPlayList.OnSelectionPreview += HyPlayListOnOnPlayItemChange;
+        RefreshSelection();
+    }
+
+    private void Grouped_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_listening) return;
+        _listening = false;
+        HyPlayList.OnPlayItemChange -= HyPlayListOnOnPlayItemChange;
+        HyPlayList.OnSelectionPreview -= HyPlayListOnOnPlayItemChange;
+    }
+
+    internal void RefreshSelection()
+    {
+        if (!_listening || disposedValue || GroupedSongs?.Source is not IEnumerable<DiscSongs> discs) return;
+        var current = HyPlayList.NowPlayingItem;
+        var id = current?.ItemType == HyPlayItemType.Netease ? current.PlayItem?.Id : null;
+        SongContainer.SelectedItem = id == null ? null : discs.SelectMany(d => d).FirstOrDefault(song => song.sid == id);
     }
 
     private void HyPlayListOnOnPlayItemChange(HyPlayItem playitem)
     {
+        if (!_listening || disposedValue) return;
         _ = Common.Invoke(() =>
         {
-            if (playitem.PlayItem == null) return;
-            if (GroupedSongs.Source == null) return;
-            foreach (var disc in GroupedSongs.Source as IEnumerable<DiscSongs>)
-            {
-
-                var nowPlayingItem = disc.Where(t => t.sid == playitem.PlayItem.Id).FirstOrDefault();
-                if (nowPlayingItem != null)
-                {
-                    SongContainer.SelectedItem = nowPlayingItem;
-                    break;
-                }
-                else if (SongContainer.SelectedItem != null)
-                {
-                    SongContainer.SelectedItem = null;
-                }
-            }
+            if (!disposedValue && _listening && ReferenceEquals(playitem?.PlayItem, HyPlayList.NowPlayingItem?.PlayItem))
+                RefreshSelection();
         });
     }
 
@@ -142,77 +136,47 @@ public sealed partial class GroupedSongsList : IDisposable
 
     private void FlyoutItemPlay_Click(object sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        if (!(SongContainer.SelectedItem as NCSong).IsAvailable)
+        var songs = SongContainer.SelectedItems.OfType<NCSong>().Where(s => s.IsAvailable).ToList();
+        if (songs.Count == 0)
         {
-            Common.AddToTeachingTipLists("歌曲不可用", $"歌曲 {(SongContainer.SelectedItem as NCSong).songname} 当前不可用");
+            Common.AddToTeachingTipLists("没有可播放的歌曲。");
             return;
         }
-        foreach (NCSong ncsong in SongContainer.SelectedItems)
-            _ = HyPlayList.AppendNcSong(ncsong);
-        if (SongContainer.SelectedItem != null)
-        {
-            var targetPlayItemIndex = HyPlayList.List.FindIndex(t => t.PlayItem.Id == (SongContainer.SelectedItem as NCSong).sid);
-            HyPlayList.SongMoveTo(targetPlayItemIndex);
-        }
+        HyPlayList.AppendNcSongRange(songs);
+        var first = songs[0];
+        var slot = HyPlayList.List.FindIndex(t => t?.PlayItem?.Id == first.sid &&
+            !t.PlayItem.IsLocalFile && t.ItemType == first.Type);
+        if (slot >= 0) HyPlayList.SongMoveTo(slot);
     }
 
     private void FlyoutItemAddToPlayList_Click(object sender, RoutedEventArgs e)
     {
         if (SongContainer.SelectedItems.Count == 0) return;
-        if (!(SongContainer.SelectedItem as NCSong).IsAvailable)
-        {
-            Common.AddToTeachingTipLists("歌曲不可用", $"歌曲 {(SongContainer.SelectedItem as NCSong).songname} 当前不可用");
-            return;
-        }
-        var playItems = HyPlayList.AppendNcSongRange(SongContainer.SelectedItems.Cast<NCSong>().ToList(), HyPlayList.NowPlaying + 1);
-        if (HyPlayList.NowPlayType == PlayMode.Shuffled)
-        {
-            List<int> playItemIndexes = new List<int>();
-            foreach (var item in playItems)
-            {
-                var index = HyPlayList.List.IndexOf(item);
-                playItemIndexes.Add(index);
-            }
-            for (int i = 0; i < playItemIndexes.Count; i++)
-            {
-                var item = playItemIndexes[i];
-                var currentIndex = HyPlayList.ShuffleList.IndexOf(HyPlayList.NowPlaying);
-                if (currentIndex + playItemIndexes.Count >= HyPlayList.ShuffleList.Count) break; // 如果调不了顺序（歌单剩余空位不足）就算了
-                var nextIndex = currentIndex + i + 1;
-                var targetIndex = HyPlayList.ShuffleList.IndexOf(item);
-                var t = HyPlayList.ShuffleList[nextIndex];
-                HyPlayList.ShuffleList[targetIndex] = t;
-                HyPlayList.ShuffleList[nextIndex] = item;
-            }
-        }
-        if (SongContainer.SelectedItems.Cast<NCSong>().Where(t => !t.IsAvailable).Count() > 0)
-        {
-            var unAvailableSongNames = SongContainer.SelectedItems.Cast<NCSong>().Where(t => !t.IsAvailable).Select(t => t.songname).ToArray();
-            Common.AddToTeachingTipLists("歌曲不可用", $"歌曲 {string.Join("/", unAvailableSongNames)} 当前不可用\r已从播放列表中移除");
-        }
+        var selected = SongContainer.SelectedItems.Cast<NCSong>().ToList();
+        HyPlayList.PlayNext(selected);
+        var skipped = selected.Count(t => !t.IsAvailable);
+        if (skipped > 0) Common.AddToTeachingTipLists("部分歌曲不可用", $"已略过 {skipped} 首，其余将接着播放。");
     }
 
     private async void FlyoutItemSinger_Click(object sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        if ((SongContainer.SelectedItem as NCSong)?.Artist[0].Type == HyPlayItemType.Radio)
+        if (SongContainer.SelectedItem is not NCSong song) return;
+        var artists = song.Artist?.Where(a => a != null && MusicAtlasId.IsValid(a.id)).ToList();
+        if (artists == null || artists.Count == 0)
         {
-            Common.NavigatePage(typeof(Me), (SongContainer.SelectedItem as NCSong)?.Artist[0].id ?? "");
+            Common.AddToTeachingTipLists("这首歌暂无歌手信息。");
+            return;
         }
-        else
-        {
-            if ((SongContainer.SelectedItem as NCSong)?.Artist.Count > 1)
-                await new ArtistSelectDialog((SongContainer.SelectedItem as NCSong)?.Artist).ShowAsync();
-            else
-                Common.NavigatePage(typeof(ArtistPage), (SongContainer.SelectedItem as NCSong)?.Artist[0].id ?? "");
-        }
+        if (artists[0].Type == HyPlayItemType.Radio) Common.NavigatePage(typeof(Me), artists[0].id);
+        else if (artists.Count > 1) await new ArtistSelectDialog(artists).ShowAsync();
+        else Common.NavigatePage(typeof(ArtistPage), artists[0].id);
     }
 
     private void FlyoutItemAlbum_Click(object sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        Common.NavigatePage(typeof(AlbumPage), (SongContainer.SelectedItem as NCSong)?.Album.id ?? "");
+        if (SongContainer.SelectedItem is not NCSong song) return;
+        if (!MusicAtlasId.IsValid(song.Album?.id)) Common.AddToTeachingTipLists("此歌曲无专辑页面");
+        else Common.NavigatePage(typeof(AlbumPage), song.Album);
     }
 
     private void FlyoutItemComments_Click(object sender, RoutedEventArgs e)
@@ -241,7 +205,7 @@ public sealed partial class GroupedSongsList : IDisposable
 
     private void Grid_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
-        var element = sender as Grid;
+        if (sender is not Grid element || element.DataContext is not NCSong) return;
         if (SongContainer.SelectionMode == ListViewSelectionMode.Single)
         {
             SongContainer.SelectedItem = element.DataContext;
@@ -252,63 +216,25 @@ public sealed partial class GroupedSongsList : IDisposable
             { Position = e?.GetPosition(element) ?? new Point(element?.ActualWidth ?? 0, 80) });
     }
 
-    private async void SongContainer_OnItemClick(object sender, ItemClickEventArgs e)
+    private void SongContainer_OnItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem == null) return;
-        if (SongContainer.SelectionMode == ListViewSelectionMode.Multiple) return;
-        bool shiftSong = ((e.ClickedItem as NCSong).sid == HyPlayList.NowPlayingItem?.PlayItem?.Id);
-
-        if (!(e.ClickedItem as NCSong).IsAvailable)
+        if (disposedValue || e.ClickedItem is not NCSong song ||
+            SongContainer.SelectionMode == ListViewSelectionMode.Multiple ||
+            GroupedSongs?.Source is not IEnumerable<DiscSongs> discs) return;
+        if (!song.IsAvailable)
         {
-            Common.AddToTeachingTipLists("歌曲不可用", $"歌曲 {(e.ClickedItem as NCSong).songname} 当前不可用");
+            Common.AddToTeachingTipLists("歌曲不可用", $"歌曲 {song.songname} 当前不可用");
             return;
         }
-        if (HyPlayList.PlaySourceId != ListSource.Substring(2) || SongContainer.Items.Cast<NCSong>().Where(t => t.IsAvailable).Count() != HyPlayList.List.Count)
-        {
-            // Change Music Source
-            HyPlayList.RemoveAllSong(!shiftSong);
-            await HyPlayList.AppendNcSource(ListSource);
-        }
-
-        if (ListSource.Substring(0, 2) == "pl" ||
-            ListSource.Substring(0, 2) == "al")
-            HyPlayList.PlaySourceId = ListSource.Substring(2);
-        if (!shiftSong)
-            HyPlayList.SongMoveTo(HyPlayList.List.FindIndex(t => t.PlayItem?.Id == (e.ClickedItem as NCSong).sid));
-        else
-            HyPlayList.NowPlaying =
-                HyPlayList.List.FindIndex(song => song.PlayItem.Id == ((e.ClickedItem as NCSong).sid));
-        //else if (ListSource == null)
-        //{
-        //    var ncsong = VisibleSongs[SongContainer.SelectedIndex];
-        //    _ = HyPlayList.AppendNCSong(ncsong);
-        //    HyPlayList.SongAppendDone();
-        //    HyPlayList.SongMoveTo(HyPlayList.List.FindIndex(t => t.PlayItem.id == ncsong.sid));
-        //}
-    }
-
-    private void Dispose(bool disposing)
-    {
-        if (!disposedValue)
-        {
-            if (disposing)
-            {
-
-            }
-
-            HyPlayList.OnPlayItemChange -= HyPlayListOnOnPlayItemChange;
-            disposedValue = true;
-        }
-    }
-
-    ~GroupedSongsList()
-    {
-        Dispose(disposing: false);
+        HyPlayList.PlayVisible(discs.SelectMany(d => d), song.sid, ListSource?.Length > 2 ? ListSource.Substring(2) : "content");
     }
 
     public void Dispose()
     {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
+        if (disposedValue) return;
+        disposedValue = true;
+        Grouped_Unloaded(this, null);
+        Loaded -= Grouped_Loaded;
+        Unloaded -= Grouped_Unloaded;
     }
 }

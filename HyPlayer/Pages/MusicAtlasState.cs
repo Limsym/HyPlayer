@@ -1,58 +1,41 @@
 using System;
-using System.Threading;
+using System.Collections.Generic;
 using System.Threading.Tasks;
+using Windows.ApplicationModel;
 using Windows.Data.Json;
 using Windows.Storage;
 
 namespace HyPlayer.Pages;
 
-// One shared document for both map and editor, independent of a WebView's lifetime.
+// Both WebViews share this gate. A stale editor receives the current document and cannot replace it.
 internal static class MusicAtlasState
 {
-    private const string FileName = "music-atlas-state-v4.json";
-    private static readonly SemaphoreSlim Gate = new(1, 1);
-    private static string _state;
-    private static bool _loaded;
-    public static event Action<string> Changed;
-
-    public static async Task<string> ReadAsync()
+    private static readonly MusicAtlasStore Store = new(ApplicationData.Current.LocalFolder, async () =>
     {
-        await Gate.WaitAsync();
-        try
-        {
-            if (!_loaded)
-            {
-                try
-                {
-                    _state = await FileIO.ReadTextAsync(await ApplicationData.Current.LocalFolder.GetFileAsync(FileName));
-                    JsonObject.Parse(_state);
-                }
-                catch { _state = null; }
-                _loaded = true;
-            }
-            return _state;
-        }
-        finally { Gate.Release(); }
+        var source = await Package.Current.InstalledLocation.GetFileAsync(@"Assets\MusicAtlas\classifications.json");
+        return await MusicAtlasStore.ReadFileAsync(source);
+    });
+
+    public static event Action<MusicAtlasDocument, object> Changed
+    {
+        add => Store.Changed += value;
+        remove => Store.Changed -= value;
     }
 
-    public static async Task WriteAsync(JsonObject state)
+    public static Task<MusicAtlasDocument> ReadAsync() => Store.ReadAsync();
+    public static Task<MusicAtlasDocument> ReadFileAsync(StorageFile file, bool importing = false) =>
+        MusicAtlasStore.ReadFileAsync(file, importing);
+    public static Task<IReadOnlyList<MusicAtlasBackup>> BackupsAsync() => Store.BackupsAsync();
+    public static Task<MusicAtlasDocument> CommitAsync(MusicAtlasDocument next, string revision, object source, bool importing) =>
+        Store.CommitAsync(next, revision, source, importing);
+
+    public static JsonObject Configuration(MusicAtlasDocument document)
     {
-        if (state.GetNamedNumber("schema", 0) != 4 || !state.ContainsKey("categories") || !state.ContainsKey("overrides"))
-            throw new InvalidOperationException("分类配置格式不正确");
-        var text = state.Stringify();
-        if (text.Length > 4000000) throw new InvalidOperationException("分类配置过大");
-        await Gate.WaitAsync();
-        try
-        {
-            if (text == _state) return;
-            var folder = ApplicationData.Current.LocalFolder;
-            var temp = await folder.CreateFileAsync(FileName + ".tmp", CreationCollisionOption.ReplaceExisting);
-            await FileIO.WriteTextAsync(temp, text);
-            await temp.RenameAsync(FileName, NameCollisionOption.ReplaceExisting);
-            _state = text;
-            _loaded = true;
-            Changed?.Invoke(text);
-        }
-        finally { Gate.Release(); }
+        var reply = document.Reply();
+        if (!string.IsNullOrEmpty(Store.Notice)) reply["notice"] = JsonValue.CreateStringValue(Store.Notice);
+        return reply;
     }
+
+    public static Task<JsonObject> SaveAsync(JsonObject request, object source) =>
+        Store.SaveMessageAsync(request, source);
 }

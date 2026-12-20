@@ -125,7 +125,7 @@
                 </Grid>
 
             </controls1:PivotView.Header>
-            <controls1:PivotEx x:Name="mp" SelectionChanged="Pivot_SelectionChanged">
+            <controls1:PivotEx x:Name="mp">
                 <PivotItem Header="热门50首">
                     <controls1:SongsList
                         x:Name="HotSongContainer"
@@ -134,6 +134,10 @@
                         <controls1:SongsList.ListHeader>
                             <Rectangle Height="{x:Bind PivotView.HeaderHeight, Mode=OneWay}" Margin="0,-20,0,0" />
                         </controls1:SongsList.ListHeader>
+                        <controls1:SongsList.Footer>
+                            <Button x:Name="RetryHotSongs" HorizontalAlignment="Center"
+                                    Content="重新加载热门歌曲" Click="RetryHotSongs_Click" Visibility="Collapsed" />
+                        </controls1:SongsList.Footer>
                     </controls1:SongsList>
                 </PivotItem>
                 <PivotItem Header="全部歌曲">
@@ -150,7 +154,8 @@
                                 HorizontalAlignment="Center"
                                 Orientation="Horizontal">
                                 <Button
-                                    Click="NextPage_Click"
+                                    x:Name="MoreSongs"
+                                    Click="MoreSongs_Click"
                                     Content="加载更多"
                                     Style="{StaticResource ButtonRevealStyle}"
                                     Visibility="{x:Bind SongHasMore, Mode=OneWay}" />
@@ -170,11 +175,13 @@
                                 Orientation="Horizontal">
                                 <Button
                                     x:Name="PrevPage"
+                                    Visibility="Collapsed"
                                     Click="PrevPage_Click"
                                     Content="上一页"
                                     Style="{StaticResource ButtonRevealStyle}" />
                                 <Button
                                     x:Name="NextPage"
+                                    Visibility="Collapsed"
                                     Click="NextPage_Click"
                                     Content="下一页"
                                     Style="{StaticResource ButtonRevealStyle}" />

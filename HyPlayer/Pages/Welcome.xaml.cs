@@ -1,44 +1,32 @@
-﻿#region
-
-using System;
-using Windows.UI.Xaml;
+﻿using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
 
-#endregion
-
-// The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=234238
-
 namespace HyPlayer.Pages;
 
-/// <summary>
-///     An empty page that can be used on its own or navigated to within a Frame.
-/// </summary>
 public sealed partial class Welcome : Page
 {
-    public Welcome()
-    {
-        InitializeComponent();
-    }
+    public Welcome() => InitializeComponent();
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        if (Common.Logined)
-            TBHINT.Text = "点击侧边按钮开始吧~";
+        if (!Common.Logined) return;
+        LoginBtn.Content = "我的歌单";
+        Tip.Text = "可以在“我的歌单”中选择自己创建或收藏的歌单。";
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        ImageE.Source = null;
-    }
+    private void Shortcuts_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        Shortcuts.Orientation = e.NewSize.Width < 270 ? Orientation.Vertical : Orientation.Horizontal;
 
-    private async void LoginBtn_Click(object sender, Windows.UI.Xaml.RoutedEventArgs e)
+    private void Local_Click(object sender, RoutedEventArgs e) =>
+        Common.NavigatePage(typeof(LocalMusicPage), "library");
+
+    private void Search_Click(object sender, RoutedEventArgs e) => Common.NavigatePage(typeof(Search));
+
+    private void LoginBtn_Click(object sender, RoutedEventArgs e)
     {
-        var frame = Window.Current.Content as Frame;
-        var mainpage = frame.Content as MainPage;
-        var content = mainpage.MainFrame.Content as BasePage;
-        await content.DialogPreLoginHint.ShowAsync();
+        if (Common.Logined) Common.NavigatePage(typeof(Me));
+        else if (Common.PageBase != null) Common.PageBase.OpenLogin();
     }
 }

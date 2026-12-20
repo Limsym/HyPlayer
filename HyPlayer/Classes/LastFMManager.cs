@@ -23,6 +23,10 @@ namespace HyPlayer.Classes
         private static LastfmClient LastfmClient = new LastfmClient(LastFMAPIKey, LastFMAPISecret);
         public static void InitializeLastFMManager()
         {
+            OnLoginDone -= LastFMManager_OnLoginDone;
+            OnLogoffDone -= LastFMManager_OnLogoffDone;
+            OnLoginError -= LastFMManager_OnLoginError;
+            HyPlayList.OnPlayItemChange -= HyPlayList.UpdateLastFMNowPlayingAsync;
             OnLoginDone += LastFMManager_OnLoginDone;
             OnLogoffDone += LastFMManager_OnLogoffDone;
             OnLoginError += LastFMManager_OnLoginError;

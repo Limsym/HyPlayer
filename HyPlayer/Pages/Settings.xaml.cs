@@ -287,12 +287,24 @@ public sealed partial class Settings : Page, IDisposable
         ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.Off;
     }
 
-    private void ClearHistory_Click(object sender, RoutedEventArgs e)
+    private async void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Settings));
-        _ = HistoryManagement.ClearHistory();
+        if (disposedValue) return;
+        var profile = Common.PlaybackOwner;
+        var prompt = new ContentDialog
+        {
+            Title = "清除当前账号的本机历史？",
+            Content = "将清除最近歌曲、搜索记录和用于恢复的上次队列。当前播放不停止，音乐地图的人工分类和旧版原文件会保留。",
+            PrimaryButtonText = "清除", CloseButtonText = "取消", DefaultButton = ContentDialogButton.Close
+        };
+        try
+        {
+            if (await prompt.ShowAsync() != ContentDialogResult.Primary || disposedValue || Common.PlaybackOwner != profile) return;
+            var cleared = await HistoryManagement.ClearHistory();
+            Common.AddToTeachingTipLists(cleared ? "已清除本机播放和搜索记录" : "部分记录未能清除，请重试");
+        }
+        catch (Exception) { Common.AddToTeachingTipLists("无法清除本机记录，请稍后重试。"); }
     }
-
 
     private void CopyDeviceCode_Click(object sender, RoutedEventArgs e)
     {

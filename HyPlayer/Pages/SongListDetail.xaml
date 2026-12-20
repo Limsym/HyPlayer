@@ -196,11 +196,11 @@
                                         <MenuFlyoutItem
                                             Click="BtnAddAll_Clicked"
                                             Icon="Add"
-                                            Text="添加" />
+                                            Text="将全部歌曲添加到队列" />
                                         <MenuFlyoutItem
                                             Click="ButtonDownloadAll_OnClick"
                                             Icon="Download"
-                                            Text="下载" />
+                                            Text="下载已加载的可用歌曲" />
                                         <MenuFlyoutItem
                                             Click="BtnShare_Clicked"
                                             Icon="Share"

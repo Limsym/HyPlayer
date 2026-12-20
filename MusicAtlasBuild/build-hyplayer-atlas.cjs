@@ -58,6 +58,8 @@ restore();render();choose(selected);`);
 replace('<head><meta charset="utf-8"/>', '<head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"/>');
 html = require('./atlas-genres-transform.cjs')(html);
 html = require('./atlas-dimensions-transform.cjs')(html);
+html = require('./atlas-hyplayer-transform.cjs')(html);
+html = require('./atlas-host-transform.cjs')(html);
 const out = '../HyPlayer/Assets/MusicAtlas/index.html';
 fs.mkdirSync(path.dirname(out), {recursive:true});
 fs.writeFileSync(out,html);

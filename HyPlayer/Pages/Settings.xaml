@@ -1113,6 +1113,7 @@
                                             Spacing="8">
                                             <TextBox
                                                 x:Name="TextBoxCacheDir"
+                                                IsReadOnly="True"
                                                 Width="256"
                                                 IsEnabled="{x:Bind hyplayer:Common.Setting.enableCache, Mode=OneWay}"
                                                 Text="{x:Bind hyplayer:Common.Setting.cacheDir, Mode=OneWay}" />
@@ -1239,7 +1240,7 @@
                                     <HyperlinkButton
                                         x:Name="ClearHistory"
                                         Click="ClearHistory_Click"
-                                        Content="清除历史记录">
+                                        Content="清除当前账号的本机历史">
                                         <HyperlinkButton.Transitions>
                                             <TransitionCollection>
                                                 <RepositionThemeTransition />
@@ -1345,13 +1346,13 @@
                                     Margin="0,0,-100,0"
                                     IsChecked="{x:Bind hyplayer:Common.Setting.forceMemoryGarbage, Mode=TwoWay}" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Header="开启高级音乐历史存储 (超过 100 首)">
+                            <controls3:SettingsCard Header="保存超过 100 首的在线队列" Description="下次打开时恢复曲序和进度，等待手动播放。关闭后保留当前歌曲附近的 100 首。">
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:Common.Setting.advancedMusicHistoryStorage, Mode=TwoWay}" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Description="可能造成无法播放, 请勿轻易开启" Header="开启播放缓存">
+                            <controls3:SettingsCard Description="按账号和音质存储完整音频。每次播放仍需联网确认可用性。首次缓存可能增加等待时间，试听不会写入。" Header="缓存播放音频">
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:Common.Setting.enableCache, Mode=TwoWay}" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Description="提前将曲目加载至内存, 在网络环境较差情况下可能需要较长时间加载" Header="开启播放预加载">
+                            <controls3:SettingsCard Description="未开启磁盘缓存时，最多预加载 48 MiB。大文件直接流式播放。" Header="预加载音频到内存">
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:Common.Setting.EnablePreLoad, Mode=TwoWay}" />
                             </controls3:SettingsCard>
                             <controls3:SettingsCard Header="本地文件扫描渐进式加载 (Progressive Loading)">

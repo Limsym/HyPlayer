@@ -1,8 +1,16 @@
 # HyPlayer Music Atlas
 
-基于 HyPlayer `2.1.38.6029`（`1fdd8073efaa2cde557d73018f777a698e7a972b`）的非官方集成版本。本轮版本 `2.1.38.6043`，Windows x64。
+基于 HyPlayer `2.1.38.6029`（`1fdd8073efaa2cde557d73018f777a698e7a972b`）的非官方集成版本。当前源码版本 `2.1.38.6046`，Windows x64。自用版以 `music-atlas` 的 `ab370d029b11aa335fa44911bfe0c16828cb94c3` 和已有 6044 工作目录为基础。6044 已安装。6045、6046 是本地候选版，尚未进行安装升级验收或公开发布。
 
-这是包含音乐地图的完整播放器更新包，不是可以直接加载到任意 HyPlayer 版本的独立插件。播放、登录及会员曲目权限继续由 HyPlayer 处理。
+此更新包含完整播放器和音乐地图。播放、登录及会员曲目权限继续由 HyPlayer 处理。
+
+## 6046 使用入口
+
+- 欢迎页和主页可粘贴歌单 ID 或网易云音乐完整分享链接。点“试试热歌榜”可直接打开示例地图。首页歌单卡片可打开地图、浏览或播放。删除、公开与取消收藏集中在账号歌单目录，操作前有二次确认。
+- “分类文件…”支持导入、导出、恢复备份，无需先加载网页或联网。合并时本机冲突值和主页优先。全部替换会删除文件以外的本机编辑，确认前请先导出。地图和单曲编辑器共用版本检查，旧窗口不能静默覆盖新保存。
+- “最近播放 → 导入旧版记录”只在登录且检测到旧数据时出现。旧版记录没有标明账号，请核对归属后再导入。可选择仅导入记录，或一并恢复队列。恢复后等待手动播放。分类跟随本机，歌单缓存、播放快照与历史按账号隔离。
+- 本地歌曲可分批扫描、停止、继续使用已发现的文件、按曲名、艺人或专辑筛选。点击结果或“播放筛选”只排入当前可见歌曲。首页和搜索的请求支持取消，翻页失败保留原页。
+- 切歌时取消旧的取源和打开任务。新的歌单就绪后再替换队列。私人 FM 退出时还原进入前的顺序和位置。播放页、迷你播放器和系统控件使用同一播放意图。
 
 ## 功能
 
@@ -15,25 +23,27 @@
 - 推荐按分类票数累计 90% 展开，有歌曲的类别不超过 10 个时全部展开。
 - 大封面播放页与底部播放栏“…”菜单中的“曲目分类”打开小浮窗，与地图共享分类。切歌不改变已打开浮窗绑定的歌曲。
 
-## 安装到另一台电脑
+## 安装范围
 
-下载并解压完整发布 ZIP，阅读其中 `INSTALL.txt`，运行 `Install-MusicAtlas.ps1`。包内包括 x64 依赖、公开签名证书，以及经作者明确授权公开的全部人工分类修正 `classifications.json`。它们是真实使用中的修正，不是演示样例；不包含登录信息、账号凭据或签名私钥。
+自用更新包的名称是 `48848aaaaaaccd.HyPlayer`，发布者为 `CN=HyPlayer Team`。它使用本机已有的代码签名证书，适用于相同身份的 x64 安装。更新前退出播放器，保留旧版包并单独备份分类。使用同一发行目录中的 6046 捆绑包更新即可。若身份、版本或信任不匹配，请停止安装并检查来源。
 
-仅当现有包名为 `48848aaaaaaccd.HyPlayer`、发布者为 `CN=HyPlayer Team`，且版本较低时，安装脚本执行原位更新。它不会卸载原应用。高版本或其它包身份不自动覆盖。
+安装包只带仓库中的 53 首人工分类及公开校正规则，首次运行缺少配置时使用。现有有效分类、手动清空的维度和有意清空的配置均受保护。应用不会通过分类文件迁移会话、音频、私有歌单或播放地址。
 
-安装脚本支持 `-CheckOnly`，先核对包、依赖和证书状态。首次信任此本地构建证书，需要在管理员 PowerShell 中显式使用 `-TrustCertificate`，导入 LocalMachine\TrustedPeople，不导入根证书存储。签名证书并非上游官方发行证书。
+## 数据与回退
 
-其它电脑需要使用该电脑自己的网易云登录。发布包不带歌单快照，第一次打开大歌单需要联网获取详情和标签；之后使用缓存。
+分类主文件是应用 LocalState 下的 `music-atlas-state-v4.json`。写入先校验临时版本，再切换主文件。程序保留上个版本和导入前备份，异常文件会保留到独立位置。歌单与公开标签缓存分开。导出使用 schema 4，支持预览符合既有约束的 schema 3。个人导出文件仅用于本地迁移。
 
-安装成功后，若目标设备没有 `music-atlas-state-v4.json`，安装脚本会自动载入随包分类，音乐地图打开后即可使用。已有分类配置不会被覆盖；需要主动采用发布的整套修正时，先关闭 HyPlayer，再运行：
+若需回退，先保存数据和当前安装包，核对目标版本的数据兼容性与包身份。本次未在用户环境执行降级、卸载、清缓存或迁移。
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Transfer-AtlasSettings.ps1 -Mode Import -Path .\classifications.json
-```
+## 界面统一（6044）
 
-显式导入会先备份目标设备已有配置。`-CheckOnly` 只检查文件与安装条件，不写入分类或修改证书。源码中的对应文件为 `MusicAtlasData/classifications.json`，仅保存歌曲 ID、类别目录、各维度人工修正及地图展开配置，不包含歌单快照、歌名清单、登录 Cookie 或音源。
+音乐地图、组合筛选与歌曲分类编辑器采用 HyPlayer 的 Windows 字体、下划线页签、小圆角控件和中性明暗配色。歌曲列表使用交替行底色，移除独立网页的大圆角卡片与衬线标题。类别名保持不小于数量，底部仍为原生播放栏留出滚动空间。
 
-类别编辑采用一个标签池：高亮表示当前生效，★ 表示网易云识别，二者互不混淆；曲风细分在行旁说明。地图类别名称字号不小于曲目数。
+明暗与强调色由原生页面传给地图；播放页分类浮窗共用同一接口。连接 6044 播放器后不再保留独立主题选择，Windows 强调色及页面主题变化会同步。离线预览或旧版宿主保留明暗回退。分类、多票、90% 展开、组合筛选、网易云 ★ 和手动修改优先逻辑不变。
+
+样式入口是 `MusicAtlasBuild/atlas-hyplayer.css`，宿主适配入口是 `atlas-hyplayer-transform.cjs`，原生主题接口是 `Pages/MusicAtlasAppearance.cs`。此次新增主题接口需要编译；之后只调整字体、颜色、间距可继续复用原生二进制的资源更新路径。
+
+新增界面检查：`node MusicAtlasBuild/verify-hyplayer-ui.cjs`（需 Playwright 和 Edge；`EDGE_PATH` 可指定浏览器），默认使用虚构样本。也可依次传入本地歌曲 fixture、分类 state 和截图输出目录；这些私人测试数据无需随源码发布。
 
 ## 共享气质校正（6043）
 
@@ -45,54 +55,37 @@ powershell -ExecutionPolicy Bypass -File .\Transfer-AtlasSettings.ps1 -Mode Impo
 
 这是一轮基于已知作品与录音元数据的人工审阅，未进行整库逐曲试听或音频分析。[完整改动及待审清单](MusicAtlasData/mood-curation-review.md) 保留判断依据；有争议的曲目暂不应用。发布包还包含最新 53 首个人修正的快照，仍只在新设备没有个人配置时导入。
 
-## 数据与回退
-
-分类修改按歌曲 ID 保存在应用 LocalState 的 `music-atlas-state-v4.json`，地图浏览器存储保留兼容副本；曲风和情绪缓存为 `music-atlas-genres-v1.json`。歌单元数据缓存与上述文件分开，不保存音源 URL 或登录 Cookie。
-
-使用发布包内的 `Transfer-AtlasSettings.ps1 -Mode Export -Path <文件路径>` 可导出之后新增的分类配置，另一台电脑关闭 HyPlayer 后运行 `-Mode Import` 导入。分类配置是个人数据，本次随包数据已获得作者明确公开授权；其它导出文件是否公开，由数据所有者自行决定。导入会先备份目标设备已有配置。
-
-升级前保留自己的旧安装包和分类导出文件。需要回退时关闭播放器，使用可信旧包执行 `Add-AppxPackage -Path <旧包> -ForceUpdateFromAnyVersion -ForceApplicationShutdown`；不要先卸载。旧版地图不认识新标签结构，回退 UI 前同时保存当前配置。发行包不提供自动降级，也不会替你恢复旧版登录设置。
-
 ## 从源码构建
 
-可直接使用随版本发布的完整源码 ZIP（含构建使用的子模块源码），或从上游 clone 并检出上述基线后应用源码改动。
-
-构建环境：Windows、Visual Studio Build Tools，MSBuild，UWP 构建工具及 .NET Native 2.2、Windows SDK 10.0.26100.0、Node.js。本分支是旧 UWP/.NET Native 项目，不能用现代主分支的 .NET 10 命令替代。
+使用带六个固定子模块的源码目录。普通 Git 检出可运行 `git submodule update --init --recursive`。已通过增量包还原的独立目录自带子模块文件。工具链为 Windows x64、MSBuild、UWP 构建工具、.NET Native 2.2、Windows SDK 10.0.26100.0、C# 13 和 Node.js。构建脚本执行地图生成、还原和 Release 构建，输出未签名 MSIX 到 `Artifacts`。应用签名材料独立保存。
 
 ```powershell
-git submodule update --init --recursive
-powershell -ExecutionPolicy Bypass -File .\Build-MusicAtlas.ps1
+.\Build-MusicAtlas.ps1 -Version 2.1.38.6046
 ```
 
-完整源码 ZIP 已包含子模块；使用 ZIP 时不用执行 git submodule。构建脚本针对完整 `HyPlayer.sln`、Release/x64 和 C# 13，输出未签名 MSIX 到 `Artifacts`。签名必须使用自己的代码签名证书（Subject 与包 Publisher 一致），再用 Windows SDK `makeappx bundle` 和 `signtool sign` 生成安装 bundle。私钥不在源码包中。
+## 回归验证
 
-界面修改：编辑 `MusicAtlasBuild`，运行 `node MusicAtlasBuild/build-hyplayer-atlas.cjs`。它生成 `HyPlayer/Assets/MusicAtlas/index.html`；已安装播放器不能直接从工作目录热加载。仅界面更新可复用同版本本机二进制，替换资源、递增清单版本后重新打包签名，无需重编译原生代码。
+Windows 原生测试使用 .NET 8，链接实际项目中的队列、存储、会话、搜索和音源代码。使用隔离测试目录和合成音频。WebView2 检查的参数为含 index.html、classifications.json 和 genres.json 的地图目录，可从新 MSIX 的 Assets/MusicAtlas 中取出。布局测试见 [LayoutTests](MusicAtlasBuild/LayoutTests/README.md)。
 
 ```powershell
-cd MusicAtlasBuild
-npm install
+dotnet run -c Release --project MusicAtlasBuild/NativeTests -- --player
+dotnet run -c Release --project MusicAtlasBuild/NativeTests -- --natural-lifetime
+dotnet run -c Release --project MusicAtlasBuild/NativeTests -- --continuity=5400
+dotnet run -c Release --project MusicAtlasBuild/BridgeTests -- "D:\HyPlayerCheck\Assets\MusicAtlas"
+pwsh -File MusicAtlasBuild/LayoutTests/Run.ps1
+Set-Location MusicAtlasBuild
+npm install --ignore-scripts --no-package-lock
 npx playwright install chromium
 npm test
+node test-host.cjs
+node verify-hyplayer-ui.cjs
 ```
 
-测试使用虚构歌曲及公开校正表中的固定 ID，不依赖私人歌单或账户。原生桥接和实际安装仍需在 Windows 上验证。
+长测由真实 Windows MediaPlayer 的结束事件推进，不接管系统媒体键。快速换源诊断在全部自然样本记录完成后才主动回收，支持判断旧源能否释放。计数与静音连播仅覆盖测试宿主。仍需检查完整安装、升级、账户授权、系统媒体键、最小化后台、蓝牙、音质、跨设备及恢复行为。
 
-## GitHub fork / 上游贡献
+## Android
 
-## 下一阶段待办：Android 客户端
-
-记录日期：2026-11-09。状态：已规划，尚未启动开发。
-
-目标是在 Android 版 HyPlayer 内完成音乐地图、网易云登录、会员歌曲播放和分类连续播放，不采用跳转网易云客户端播放的伴侣网页方案。
-
-- [ ] 搭建 Android 应用与构建、签名流程，复用音乐地图前端和逐曲校正规则。
-- [ ] 移植并验证网易云登录、账号状态保存及会员音源访问。
-- [ ] 接入原生播放、分类队列、上一首/下一首与组合筛选。
-- [ ] 保留曲风、气质、来源三维度、手动修改优先和分类数据导入/导出。
-- [ ] 完成锁屏与后台播放、通知栏及耳机控制、网络中断恢复。
-- [ ] 与用户共同进行 Android 真机测试；用户可提供自己的手机参与测试。
-
-初步估计：可上手机测试的完整闭环需 3–7 个工作日，较稳定的日常使用版需 2–4 周；地图适配约半天到一天。主要不确定性是登录与会员音源接口、后台播放和机型兼容。以上为开发及联调估计，不是交付承诺，启动后按实际验证结果调整。
+Android 在独立的 `android/p0` 工作目录实现，当前为 `0.2.1-preview`。两端共用组合筛选语义、公开分类和 schema 4 迁移格式。手机端使用 Compose 和 Media3。真实设备及账号验收进度见 Android 工程的 `DevelopDoc/Android`。
 
 ## GitHub fork / 上游贡献说明
 

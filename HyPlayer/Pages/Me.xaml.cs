@@ -7,7 +7,6 @@ using System;
 using System.Collections.ObjectModel;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
@@ -31,8 +30,6 @@ public sealed partial class Me : Page, IDisposable
     private bool disposedValue = false;
     private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
     private CancellationToken _cancellationToken;
-    private Task _loadPlaylistTask;
-    private Task _loadUserTask;
     private UserDisplay userDisplay;
 
     public Me()
@@ -41,168 +38,112 @@ public sealed partial class Me : Page, IDisposable
         _cancellationToken = _cancellationTokenSource.Token;
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        if ((_loadPlaylistTask != null && !_loadPlaylistTask.IsCompleted)
-            || (_loadUserTask != null && !_loadUserTask.IsCompleted))
-        {
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _loadPlaylistTask;
-                await _loadUserTask;
-            }
-            catch
-            {
-                Dispose();
-                return;
-            }
-        }
         Dispose();
+        base.OnNavigatedFrom(e);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        userDisplay = new(Common.LoginedUser);
-        if (e.Parameter != null)
-        {
-            uid = (string)e.Parameter;
-            ButtonLogout.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            uid = Common.LoginedUser.id;
-        }
-        _loadUserTask = LoadUser();
-        _loadPlaylistTask = LoadPlayList();
+        var own = e.Parameter == null && Common.Logined;
+        uid = own ? Common.PlaybackOwner : e.Parameter as string;
+        ButtonLogout.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+        userDisplay = new UserDisplay(own ? Common.LoginedUser : null);
+        if (!MusicAtlasId.IsValid(uid)) return;
+        _ = LoadUser();
+        _ = LoadPlayList();
     }
+
     public async Task LoadUser()
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Me));
-        _cancellationToken.ThrowIfCancellationRequested();
+        var session = Common.AccountVersion;
+        var user = uid;
+        bool Current() => !disposedValue && !_cancellationToken.IsCancellationRequested &&
+                          session == Common.AccountVersion && user == uid;
         try
         {
-            var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.UserDetailApi,
-                    new UserDetailRequest()
-                    {
-                        UserId = uid
-                    });
-            if (json.IsError)
-            {
-                Common.AddToTeachingTipLists("用户信息获取失败", json.Error.Message);
-                return;
-            }
-            NCUser currentUser = json.Value.Profile.MapToNcUser();
-            userDisplay = new(currentUser);
-        }
-        catch (Exception ex)
-        {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-        finally
-        {
+            if (!Current()) return;
+            var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.UserDetailApi,
+                new UserDetailRequest { UserId = user }, _cancellationToken);
+            if (!Current()) return;
+            if (response.IsError || response.Value?.Profile?.UserId != user) throw new InvalidOperationException();
+            userDisplay = new UserDisplay(response.Value.Profile.MapToNcUser());
             Bindings.Update();
         }
+        catch (Exception)
+        {
+            if (Current()) Common.AddToTeachingTipLists("用户资料暂时无法加载，请稍后重试。");
+        }
     }
+
     public async Task LoadPlayList()
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Me));
+        if (disposedValue) return;
+        var session = Common.AccountVersion;
         try
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.UserPlaylistApi,
-                new UserPlaylistRequest()
-                {
-                    Uid = uid,
-                    Limit = 1000 // 为什么这么大, 官方客户端也是这么大
-                }, _cancellationToken);
-            if (json.IsError)
-            {
-                Common.AddToTeachingTipLists("用户歌单获取失败", json.Error.Message);
+            var user = uid;
+            var rows = await Api.GetPlaylistsAsync(user, _cancellationToken);
+            if (disposedValue || _cancellationToken.IsCancellationRequested || session != Common.AccountVersion || uid != user)
                 return;
-            }
-
-            var subListIdx = 0;
-            foreach (var valuePlaylist in json.Value.Playlists ?? [])
+            var created = new System.Collections.Generic.List<SimpleListItem>();
+            var saved = new System.Collections.Generic.List<SimpleListItem>();
+            foreach (var row in rows)
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var playList = valuePlaylist.MapToNCPlayList();
-                if (playList.creater.id != uid)
+                var list = Api.RoleOf(user, row) is PlaylistDirectory.Role.Created or PlaylistDirectory.Role.Favorites
+                    ? created : saved;
+                list.Add(new SimpleListItem
                 {
-                    likedPlayList.Add(
-                        new SimpleListItem
-                        {
-                            CoverLink = playList.cover,
-                            LineOne = playList.creater.name,
-                            LineThree = $"播放量: {playList.playCount} | 歌曲数: {playList.trackCount}",
-                            LineTwo = playList.desc,
-                            Order = subListIdx++,
-                            ResourceId = "pl" + playList.plid,
-                            Title = playList.name,
-                            CanPlay = true
-                        }
-                    );
-                }
-                else
-                {
-                    myPlayList.Add(
-                        new SimpleListItem
-                        {
-                            CoverLink = playList.cover,
-                            LineOne = playList.creater.name,
-                            LineThree = $"播放量: {playList.playCount} | 歌曲数: {playList.trackCount}",
-                            LineTwo = playList.desc,
-                            Order = subListIdx++,
-                            ResourceId = "pl" + playList.plid,
-                            Title = playList.name,
-                            CanPlay = true
-                        }
-                    );
-                }
+                    CoverLink = row.CoverUrl,
+                    LineOne = row.Creator?.Nickname ?? "",
+                    LineThree = $"播放量 {row.PlayCount}  ·  歌曲数 {row.TrackCount}",
+                    LineTwo = row.Description,
+                    Order = list.Count,
+                    ResourceId = "pl" + row.Id,
+                    Title = row.Name,
+                    CanPlay = true
+                });
             }
+            myPlayList.Clear();
+            likedPlayList.Clear();
+            foreach (var row in created) myPlayList.Add(row);
+            foreach (var row in saved) likedPlayList.Add(row);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (!disposedValue && !_cancellationToken.IsCancellationRequested && session == Common.AccountVersion)
+                Common.AddToTeachingTipLists("未能取得完整的用户歌单，请稍后重试。");
         }
     }
 
     private void Logout_OnClick(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Me));
-        try
+        if (disposedValue || !Common.Logined || uid != Common.PlaybackOwner) return;
+        var cleared = Common.Setting.ForgetSession();
+        Common.AdvanceAccount();
+        Common.NeteaseAPI = Common.CreateSessionApi();
+        Common.Logined = false;
+        Common.LoginedUser = null;
+        Common.NavigationHistory.Clear();
+        try { HyPlayList.EndPlaybackSession(); }
+        finally
         {
-            Common.Logined = false;
-            Common.LoginedUser = new NCUser();
-            if (ApplicationData.Current.LocalSettings.Containers.TryGetValue("Cookies", out var container))
-            {
-                container.Values.Clear();
-            }
-            Common.NeteaseAPI.Option.Cookies.Clear();
-            Common.Setting.SaveCookies();
-            Common.PageMain.MainFrame.Navigate(typeof(BasePage));
+            var frame = Common.PageMain.MainFrame;
+            frame.Navigate(typeof(BasePage));
+            frame.BackStack.Clear();
+            frame.ForwardStack.Clear();
             _ = ((App)Application.Current).InitializeJumpList();
         }
-        catch
-        {
-        }
+        if (!cleared) Common.AddToTeachingTipLists("本次已退出，未能清除本机登录记录，请检查存储空间。");
     }
 
     private async void BtnPlayClick(object sender, RoutedEventArgs e)
     {
         if (disposedValue) throw new ObjectDisposedException(nameof(Me));
-        HyPlayList.RemoveAllSong();
-        await HyPlayList.AppendNcSource(((Button)sender).Tag.ToString());
-        if (((Button)sender).Tag.ToString().Substring(0, 2) == "pl" ||
-            ((Button)sender).Tag.ToString().Substring(0, 2) == "al")
-            HyPlayList.PlaySourceId = ((Button)sender).Tag.ToString().Substring(2);
-
-        HyPlayList.NowPlaying = -1;
-        HyPlayList.SongMoveNext();
+        if ((sender as Button)?.Tag is string source) await HyPlayList.PlaySourceAsync(source);
     }
 
     private void SongListItemClicked(object sender, TappedRoutedEventArgs e)
@@ -215,14 +156,15 @@ public sealed partial class Me : Page, IDisposable
     {
         if (!disposedValue)
         {
+            disposedValue = true;
             if (disposing)
             {
+                _cancellationTokenSource.Cancel();
                 UserAvatar.ProfilePicture = null;
                 myPlayList.Clear();
                 likedPlayList.Clear();
                 _cancellationTokenSource.Dispose();
             }
-            disposedValue = true;
         }
     }
 

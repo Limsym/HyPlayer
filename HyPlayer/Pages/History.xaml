@@ -17,12 +17,21 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock
-            Grid.Row="0"
-            Margin="24,24,24,0"
-            FontSize="40"
-            FontWeight="Bold"
-            Text="最近播放" />
+        <Grid Margin="24,20,24,0" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="6">
+                <TextBlock FontSize="36" FontWeight="Bold" Text="最近播放" />
+                <TextBlock x:Name="HistoryStatus" TextWrapping="Wrap" Opacity="0.8"
+                           AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="ImportLegacy" Content="导入旧版记录" Visibility="Collapsed" Click="ImportLegacy_Click" />
+                <Button x:Name="RefreshHistory" Content="刷新" Click="RefreshHistory_Click" />
+            </StackPanel>
+        </Grid>
         <NavigationView
             x:Name="HisModeNavView"
             Grid.Row="1"

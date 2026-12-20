@@ -71,6 +71,7 @@
                 Margin="0,8,5,0"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
+                AutomationProperties.Name="播放全部"
                 Click="PlayAllBtn_Click"
                 CornerRadius="30"
                 Style="{StaticResource AccentButtonStyle}"
@@ -78,6 +79,17 @@
                 <Button.Content>
                     <FontIcon Foreground="White" Glyph="&#xF5B0;" />
                 </Button.Content>
+            </Button>
+            <Button
+                Grid.Row="0"
+                Margin="8,8,0,0"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                AutomationProperties.Name="打开音乐地图"
+                Click="Map_Click"
+                CornerRadius="16"
+                ToolTipService.ToolTip="打开音乐地图">
+                <FontIcon FontSize="15" Glyph="&#xE707;" />
             </Button>
             <Grid
                 x:Name="GridInfo"
@@ -109,17 +121,8 @@
                     Click="PlayAllBtn_Click"
                     Icon="Play"
                     Text="播放全部" />
-                <MenuFlyoutItem
-                    x:Name="ItemPublicPlayList"
-                    Click="ItemPublicPlayList_Click"
-                    Icon="People"
-                    Text="公开此歌单" />
-                <MenuFlyoutItem
-                    x:Name="ItemDelPlayList"
-                    Click="ItemDelPlayList_Click"
-                    Foreground="Red"
-                    Icon="Delete"
-                    Text="删除此歌单" />
+                <MenuFlyoutItem Click="Open_Click" Icon="OpenFile" Text="查看歌单" />
+                <MenuFlyoutItem Click="Map_Click" Icon="Map" Text="音乐地图" />
             </MenuFlyout>
         </Grid.ContextFlyout>
     </Grid>

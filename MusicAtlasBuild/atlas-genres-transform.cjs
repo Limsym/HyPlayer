@@ -9,7 +9,7 @@ module.exports=function(html){
  html=html.slice(0,start)+'const definitions='+JSON.stringify(defs)+';\n'+html.slice(end);
  const a=html.indexOf('function autoTags('),b=html.indexOf('function tagsOf(',a);
  html=html.slice(0,a)+`function autoTags(t){return [...new Set((t.styles||[]).map(s=>'nc:'+s.split('-')[0]))]}
-function ensureGenres(){for(const t of tracks)for(const name of (t.styles||[]).map(s=>s.split('-')[0])){const id='nc:'+name;if(!categories.some(c=>c.id===id)){categories.push({id,dim:'genre',name,color:palette[categories.length%palette.length],defaultHome:true});home.add(id)}}}
+function ensureGenres(){const seen=new Set(categories.map(c=>c.id));for(const t of tracks)for(const style of t.styles||[]){const name=style.split('-')[0],id='nc:'+name;if(!seen.has(id)){seen.add(id);categories.push({id,dim:'genre',name,color:palette[categories.length%palette.length],defaultHome:true});if(expansion.genre==='auto')home.add(id)}}}
 function genreDetail(t){const raw=(t.styles||[]).join('、');return '网易云细分曲风：'+(raw||({known:'未提供',pending:'正在查询',failed:'查询失败，可返回后重试'}[t.genreState]||'尚未查询'))+(raw&&t.genreState==='failed'?'（更新失败，显示缓存）':'')}
 `+html.slice(b);
  html=html.replace(/function save\(\)\{.*?\r?\n/,`function save(){try{localStorage.setItem(STORE+'session',JSON.stringify({schema:2,categories,home:[...home],overrides}))}catch{msg('分类保存失败')}}\n`);

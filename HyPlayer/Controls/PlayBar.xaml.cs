@@ -42,7 +42,11 @@ public sealed partial class PlayBar
     private bool _isSliding = false;
     public PlayMode NowPlayType = PlayMode.DefaultRoll;
     private TimeSpan StartingTimeSpan = TimeSpan.Zero;
-    public ObservableCollection<HyPlayItem> PlayItems = new();
+    private readonly PlaybackRows<HyPlayItem> _playItems = new();
+    public ObservableCollection<HyPlayItem> PlayItems => _playItems;
+    private bool _eventsAttached;
+    private bool _visualsInitialized;
+    private ToastNotification _desktopLyrics;
 #nullable enable
     private ManipulationStartedRoutedEventArgs? _slidingEventArgs = null;
 #nullable restore
@@ -58,16 +62,29 @@ DoubleAnimation verticalAnimation;
     {
         Common.BarPlayBar = this;
         InitializeComponent();
+        Unloaded += UserControl_Unloaded;
     }
 
-    public TimeSpan nowtime => HyPlayList.Player.PlaybackSession.Position;
+    public TimeSpan nowtime => HyPlayList.DisplayPosition;
 
     private void HyPlayListOnOnSongRemoveAll()
     {
         _ = Common.Invoke(() =>
         {
+            if (HyPlayList.List.Count > 0 || HyPlayList.NowPlayingItem?.PlayItem != null) return;
             PlayItems.Clear();
             PlayListTitle.Text = "播放列表";
+            Btn_Share.IsEnabled = BtnLike.IsEnabled = false;
+            ShowLike(false);
+            PlayStateIcon.Glyph = "\uF5B0";
+            TbSingerName.Content = null;
+            TbSongName.Text = "";
+            TbAlbumName.Content = null;
+            ShowQuality("无歌曲");
+            SliderProgress.Value = 0;
+            TextBlockNowTime.Text = TextBlockTotalTime.Text = "0:00";
+            AlbumImageSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
+            ApplicationView.GetForCurrentView().Title = "";
         });
     }
 
@@ -89,8 +106,16 @@ DoubleAnimation verticalAnimation;
         HyPlayList.MediaSystemControls.UpdateTimelineProperties(timelineProperties);
     }
 
+    private void StopDesktopLyrics()
+    {
+        HyPlayList.OnPlayPositionChange -= FreshDesktopLyric;
+        if (_desktopLyrics != null) _desktopLyrics.Dismissed -= Toast_Dismissed;
+        _desktopLyrics = null;
+    }
+
     public void InitializeDesktopLyric()
     {
+        StopDesktopLyrics();
         if (Common.Setting.toastLyric)
         {
             var desktopLyricsToast = new ToastContentBuilder();
@@ -132,20 +157,21 @@ DoubleAnimation verticalAnimation;
             toast.ExpirationTime = DateTimeOffset.Now.AddMinutes(60);
             var notifier = ToastNotificationManager.CreateToastNotifier();
             notifier.Show(toast);
+            _desktopLyrics = toast;
             toast.Dismissed += Toast_Dismissed;
             HyPlayList.OnPlayPositionChange += FreshDesktopLyric;
         }
         else
         {
-            HyPlayList.OnPlayPositionChange -= FreshDesktopLyric;
-            var notifier = ToastNotificationManager.CreateToastNotifier();
-            ToastNotificationManagerCompat.History.Clear();
+            try { ToastNotificationManager.History.Remove("HyPlayerDesktopLyrics"); }
+            catch (Exception) { /* Notifications may be disabled. */ }
         }
     }
 
     private void Toast_Dismissed(ToastNotification sender, ToastDismissedEventArgs args)
     {
-        if (args.Reason == ToastDismissalReason.TimedOut)
+        if (!_eventsAttached || !ReferenceEquals(sender, _desktopLyrics)) return;
+        if (args.Reason == ToastDismissalReason.TimedOut && Common.Setting.toastLyric)
         {
             var notifier = ToastNotificationManager.CreateToastNotifier();
             notifier.Show(sender);
@@ -162,73 +188,36 @@ DoubleAnimation verticalAnimation;
         {
             SequenceNumber = 0
         };
-        if (HyPlayList.NowPlayingItem.PlayItem == null) return;
-        data.Values["Title"] = HyPlayList.NowPlayingItem.PlayItem.Name;
-        data.Values["PureLyric"] = HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].LyricLine.CurrentLyric;
-        // TODO 此处有点冒险的报错,请注意测试
-        data.Values["Translation"] = HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].Translation is null
-            ? HyPlayList.LyricInfo.Lyrics.Count > HyPlayList.LyricPos + 1
-                ? HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos + 1].LyricLine.CurrentLyric
-                : ""
-            : HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].Translation;
-        data.Values["TotalValueString"] =
-            TimeSpan.FromMilliseconds(HyPlayList.NowPlayingItem.PlayItem.LengthInMilliseconds)
-                .ToString(@"hh\:mm\:ss");
-        data.Values["CurrentValueString"] = HyPlayList.Player.PlaybackSession.Position.ToString(@"hh\:mm\:ss");
-        data.Values["CurrentValue"] = (HyPlayList.Player.PlaybackSession.Position /
-                                       TimeSpan.FromMilliseconds(HyPlayList.NowPlayingItem.PlayItem
-                                           .LengthInMilliseconds)).ToString();
-        var res = ToastNotificationManager.CreateToastNotifier()
-            .Update(data, "HyPlayerDesktopLyrics");
+        var song = HyPlayList.NowPlayingItem?.PlayItem;
+        if (song == null) return;
+        var lines = HyPlayList.LyricInfo.Lyrics;
+        var index = HyPlayList.LyricPos;
+        var current = index >= 0 && index < lines.Count ? lines[index] : null;
+        var duration = PlaybackTimeline.Duration(song.LengthInMilliseconds);
+        var fraction = PlaybackTimeline.Percent(ts, duration.TotalMilliseconds) / 100;
+        data.Values["Title"] = song.Name ?? "";
+        data.Values["PureLyric"] = current?.LyricLine?.CurrentLyric ?? "";
+        data.Values["Translation"] = current?.Translation ??
+            (current != null && index + 1 < lines.Count ? lines[index + 1].LyricLine.CurrentLyric : "");
+        data.Values["TotalValueString"] = duration.ToString(@"hh\:mm\:ss");
+        data.Values["CurrentValueString"] = ts.ToString(@"hh\:mm\:ss");
+        data.Values["CurrentValue"] = fraction.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        try { ToastNotificationManager.CreateToastNotifier().Update(data, "HyPlayerDesktopLyrics"); }
+        catch (Exception) { /* Toast may already be dismissed. */ }
     }
 
     public void OnPlayPositionChange(TimeSpan ts)
     {
         _ = Common.Invoke(() =>
         {
-            try
+            if (HyPlayList.NowPlayingItem?.PlayItem == null) return;
+            var position = HyPlayList.DisplayPosition;
+            if (!_isSliding)
             {
-                if (HyPlayList.NowPlayingItem?.PlayItem == null) return;
-                var _lyricIsOnShowTimespan = ts;
-                if (!_isSliding)
-                {
-                    SliderProgress.Value = HyPlayList.Player.PlaybackSession.Position.TotalMilliseconds;
-                }
-
-                if (HyPlayList.Player.PlaybackSession.Position.Hours == 0)
-                {
-                    if (HyPlayList.Player.PlaybackSession.Position.Minutes < 10)
-                        TextBlockNowTime.Text =
-                            HyPlayList.Player.PlaybackSession.Position.ToString(@"m\:ss");
-                    else
-                        TextBlockNowTime.Text =
-                            HyPlayList.Player.PlaybackSession.Position.ToString(@"mm\:ss");
-                }
-                else
-                {
-                    TextBlockNowTime.Text =
-                        HyPlayList.Player.PlaybackSession.Position.ToString(@"hh\:mm\:ss");
-                }
-
-                if (HyPlayList.FadeProcessStatus && !HyPlayList.AutoFadeProcessing)
-                {
-                    PlayStateIcon.Glyph =
-                        HyPlayList.CurrentFadeInOutState == HyPlayList.FadeInOutState.FadeIn
-                            ? "\uF8AE"
-                            : "\uF5B0";
-                }
-                else
-                {
-                    PlayStateIcon.Glyph =
-                        HyPlayList.Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing
-                            ? "\uF8AE"
-                            : "\uF5B0";
-                }
+                SliderProgress.Value = Math.Min(SliderProgress.Maximum, Math.Max(0, position.TotalMilliseconds));
+                TextBlockNowTime.Text = PlaybackTimeline.Clock(position);
             }
-            catch
-            {
-                //ignore
-            }
+            PlayStateIcon.Glyph = HyPlayList.CanPause ? "\uF8AE" : "\uF5B0";
         });
     }
 
@@ -239,23 +228,39 @@ DoubleAnimation verticalAnimation;
         BackgroundElayBrush = new SolidColorBrush(color);
     }
 
+    private void ShowQuality(string tag)
+    {
+        TbSongTag.Text = tag ?? "";
+        if (tag != null && tag.Length > 2 && tag != "无歌曲")
+        {
+            var gradient = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0),
+                EndPoint = new Windows.Foundation.Point(1, 1)
+            };
+            gradient.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(255, 251, 251, 206) });
+            gradient.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(255, 223, 155, 28) });
+            SongInfoTag.Background = gradient;
+            SongInfoTag.BorderBrush = new SolidColorBrush(Colors.Transparent);
+            TbSongTag.Foreground = new SolidColorBrush(Colors.Black);
+        }
+        else
+        {
+            var brush = new SolidColorBrush(Colors.Red);
+            SongInfoTag.BorderBrush = brush;
+            SongInfoTag.Background = null;
+            TbSongTag.Foreground = brush;
+        }
+    }
+
     public void LoadPlayingFile(HyPlayItem mpi)
     {
-        if (HyPlayList.NowPlayingItem.PlayItem == null) return;
-        try
-        {
-            _ = Common.Invoke(() => ApplicationView.GetForCurrentView().Title =
-                $"{HyPlayList.NowPlayingItem.PlayItem.Name} - {HyPlayList.NowPlayingItem.PlayItem.ArtistString}");
-        }
-        catch (Exception)
-        {
-            //IGNORE
-        }
-
-        //SliderAudioRate.Value = HyPlayList.Player.Volume * 100;
-
+        if (mpi?.PlayItem == null || !ReferenceEquals(mpi, HyPlayList.NowPlayingItem)) return;
+        var song = mpi.PlayItem;
         _ = Common.Invoke(() =>
         {
+            if (!ReferenceEquals(mpi, HyPlayList.NowPlayingItem) || !ReferenceEquals(song, mpi.PlayItem)) return;
+            ApplicationView.GetForCurrentView().Title = $"{song.Name} - {song.ArtistString}";
             if (Common.IsInFm)
             {
                 IconPrevious.Glyph = "\uE7E8";
@@ -285,33 +290,8 @@ DoubleAnimation verticalAnimation;
                 }
             }
 
-            // 恢复播放音量
-            if (HyPlayList.NowPlayingItem.PlayItem == null)
-            {
-                TbSingerName.Content = null;
-                TbSongName.Text = null;
-                TbAlbumName.Content = null;
-                ApplicationView.GetForCurrentView().Title = "";
-                TbSongTag.Text = "无歌曲";
-                return;
-            }
-
-            var totalTime = TimeSpan.FromMilliseconds(HyPlayList.NowPlayingItem.PlayItem.LengthInMilliseconds);
-            if (totalTime.Hours == 0)
-            {
-                if (totalTime.Minutes < 10)
-                    TextBlockTotalTime.Text = totalTime.ToString(@"m\:ss");
-                else
-                    TextBlockTotalTime.Text = totalTime.ToString(@"mm\:ss");
-            }
-            else
-            {
-                TextBlockTotalTime.Text = totalTime.ToString(@"hh\:mm\:ss");
-            }
-
-
-            if (HyPlayList.NowPlayingItem?.PlayItem == null) return;
-
+            var totalTime = PlaybackTimeline.Duration(song.LengthInMilliseconds);
+            TextBlockTotalTime.Text = PlaybackTimeline.Clock(totalTime);
             if (_isSliding)
             {
                 _slidingEventArgs?.Complete();
@@ -319,19 +299,16 @@ DoubleAnimation verticalAnimation;
             }
 
             SliderProgress.Minimum = 0;
-            SliderProgress.Maximum = HyPlayList.NowPlayingItem.PlayItem.LengthInMilliseconds;
-            SliderProgress.Value = HyPlayList.Player.PlaybackSession.Position.TotalMilliseconds;
+            SliderProgress.Maximum = totalTime.TotalMilliseconds;
+            var progress = HyPlayList.DisplayPosition;
+            SliderProgress.Value = Math.Min(SliderProgress.Maximum, Math.Max(0, progress.TotalMilliseconds));
+            TextBlockNowTime.Text = PlaybackTimeline.Clock(progress);
+            PlayStateIcon.Glyph = HyPlayList.CanPause ? "\uF8AE" : "\uF5B0";
 
-            TextBlockNowTime.Text =
-                HyPlayList.Player.PlaybackSession.Position.ToString(@"m\:ss");
-            PlayStateIcon.Glyph =
-                HyPlayList.Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing
-                    ? "\uF8AE"
-                    : "\uF5B0";
-
-            TbSingerName.Content = HyPlayList.NowPlayingItem.PlayItem.ArtistString;
-            TbSongName.Text = HyPlayList.NowPlayingItem.PlayItem.Name;
-            TbAlbumName.Content = HyPlayList.NowPlayingItem.PlayItem.AlbumString;
+            if (HyPlayList.CoverBuffer == null) AlbumImageSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
+            TbSingerName.Content = song.ArtistString;
+            TbSongName.Text = song.Name;
+            TbAlbumName.Content = song.AlbumString;
 
             // 新版随机播放算法
             realSelectSong = false;
@@ -343,97 +320,33 @@ DoubleAnimation verticalAnimation;
 
             realSelectSong = true;
 
-            TbSongTag.Text = HyPlayList.NowPlayingItem.PlayItem.QualityTag ?? "";
-            Btn_Share.IsEnabled =
-                HyPlayList.NowPlayingItem?.ItemType is not HyPlayItemType.Local or HyPlayItemType.LocalProgressive;
+            ShowQuality(HyPlayList.Preparing ? "加载" : song.QualityTag);
+            var eligible = mpi.ItemType == HyPlayItemType.Netease && MusicAtlasId.IsValid(song.Id);
+            Btn_Share.IsEnabled = eligible;
+            BtnLike.IsEnabled = eligible;
+            ShowLike(eligible && Common.LikedSongs.Contains(song.Id));
         });
-        var isLiked = Common.LikedSongs.Contains(mpi.PlayItem.Id);
-        if (mpi.ItemType is not HyPlayItemType.Local or HyPlayItemType.LocalProgressive)
-        {
-            _ = Common.Invoke(() =>
-            {
-                IconLiked.Foreground = isLiked
-                    ? new SolidColorBrush(Colors.Red)
-                    : new SolidColorBrush(Colors.Transparent);
-                FlyoutLiked.Foreground = isLiked
-                    ? new SolidColorBrush(Colors.Red)
-                    : Application.Current.Resources["TextFillColorPrimaryBrush"] as Brush;
-                IconLiked.Glyph = isLiked
-                    ? "\uE00B"
-                    : "\uE006";
-                FlyoutLiked.Glyph = isLiked
-                    ? "\uE00B"
-                    : "\uE006";
-                //BtnFlyoutLike.IsChecked = Common.LikedSongs.Contains(HyPlayList.NowPlayingItem.PlayItem.Id);
-            });
-            HistoryManagement.AddNCSongHistory(mpi.PlayItem.Id);
-        }
-
-        /*
-        verticalAnimation.To = TbSongName.ActualWidth - TbSongName.Tb.ActualWidth;
-        verticalAnimation.SpeedRatio = 0.1;
-        TbSongNameScrollStoryBoard.Stop();
-        TbSongNameScrollStoryBoard.Children.Clear();
-        TbSongNameScrollStoryBoard.Children.Add(verticalAnimation);
-        TbSongNameScrollStoryBoard.Begin();
-        */
     }
 
     public void RefreshSongList(bool isShuffle = false)
     {
+        var shuffled = HyPlayList.NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating &&
+                       Common.Setting.displayShuffledList && HyPlayList.ShuffleList.Count == HyPlayList.List.Count;
+        var rows = shuffled ? HyPlayList.ShuffleList.Select(i => HyPlayList.List[i]).ToList() : HyPlayList.List.ToList();
+        var current = shuffled ? HyPlayList.ShufflingIndex : HyPlayList.NowPlaying;
+        PlayListTitle.Text = (shuffled ? "随机播放列表" : "播放列表") + " (共" + rows.Count + "首)";
+        realSelectSong = false;
         try
         {
-            List<HyPlayItem> targetingList;
-            int targetingIndex;
-            // 新版随机播放算法
-            if (HyPlayList.NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating &&
-                Common.Setting.displayShuffledList)
-            {
-                targetingIndex = HyPlayList.ShufflingIndex;
-                targetingList = HyPlayList.ShuffleList.Select(t => HyPlayList.List[t]).ToList();
-                PlayListTitle.Text = "随机播放列表 (共" + targetingList.Count + "首)";
-            }
-            else
-            {
-                targetingIndex = HyPlayList.NowPlaying;
-                targetingList = HyPlayList.List;
-                PlayListTitle.Text = "播放列表 (共" + targetingList.Count + "首)";
-            }
-
-            /*
-            var vpos = -1;
-            for (var b = 0; b < PlayItems.Count; b++)
-                if (!targetingList.Contains(PlayItems[b]))
-                    PlayItems.RemoveAt(b);
-
-            foreach (var t in targetingList)
-            {
-                vpos++;
-                if (!PlayItems.Contains(t)) PlayItems.Insert(vpos, t);
-            }
-            */
-
-            realSelectSong = false;
-            PlayItems.Clear();
-            targetingList.ForEach(PlayItems.Add);
-            realSelectSong = true;
-
-            if (targetingIndex == -1 || targetingIndex >= PlayItems.Count) return;
-            realSelectSong = false;
-            ListBoxPlayList.SelectedIndex = targetingIndex;
-            realSelectSong = true;
+            _playItems.Replace(rows);
+            ListBoxPlayList.SelectedIndex = current >= 0 && current < rows.Count ? current : -1;
         }
-        catch
-        {
-        }
+        finally { realSelectSong = true; }
     }
 
     private async void BtnPlayStateChange_OnClick(object sender, RoutedEventArgs e)
     {
-        if (HyPlayList.NowPlayingItem.PlayItem?.Name != null && HyPlayList.Player.Source == null)
-            _ = HyPlayList.LoadPlayerSong(HyPlayList.List[HyPlayList.NowPlaying]);
-        PlayStateIcon.Glyph = HyPlayList.IsPlaying ? "\uF8AE" : "\uF5B0";
-        if (HyPlayList.IsPlaying)
+        if (HyPlayList.CanPause)
         {
             await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PauseFadeOut);
 
@@ -444,9 +357,10 @@ DoubleAnimation verticalAnimation;
             //HyPlayList.Player.Play();
             await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PlayFadeIn);
 
-            if (Common.Setting.playbarBackgroundBreath)
+            if (Common.Setting.playbarBackgroundBreath && HyPlayList.CanPause)
                 PlayBarBackgroundAni.Begin();
         }
+        PlayStateIcon.Glyph = HyPlayList.CanPause ? "\uF8AE" : "\uF5B0";
     }
 
     private void SliderAudioRate_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -479,23 +393,12 @@ DoubleAnimation verticalAnimation;
 
     private void ListBoxPlayList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (HyPlayList.NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating &&
-            Common.Setting.displayShuffledList)
-        {
-            if (ListBoxPlayList.SelectedIndex != -1 &&
-                ListBoxPlayList.SelectedIndex != HyPlayList.ShuffleList[ListBoxPlayList.SelectedIndex] &&
-                realSelectSong)
-            {
-                HyPlayList.SongMoveTo(HyPlayList.ShuffleList[ListBoxPlayList.SelectedIndex]);
-                HyPlayList.ShufflingIndex = ListBoxPlayList.SelectedIndex;
-            }
-        }
-        else
-        {
-            if (ListBoxPlayList.SelectedIndex != -1 && ListBoxPlayList.SelectedIndex != HyPlayList.NowPlaying &&
-                realSelectSong)
-                HyPlayList.SongMoveTo(ListBoxPlayList.SelectedIndex);
-        }
+        if (!realSelectSong) return;
+        var shuffled = HyPlayList.NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating &&
+                       Common.Setting.displayShuffledList;
+        var index = PlaybackOrder.ResolveRow(ListBoxPlayList.SelectedIndex, HyPlayList.List.Count,
+            shuffled ? HyPlayList.ShuffleList : null);
+        if (index >= 0 && index != HyPlayList.NowPlaying) HyPlayList.SongMoveTo(index);
     }
 
     public void ShowExpandedPlayer()
@@ -582,7 +485,7 @@ DoubleAnimation verticalAnimation;
         ButtonExpand.Visibility = Visibility.Visible;
         ButtonCollapse.Visibility = Visibility.Collapsed;
         Common.PageMain.GridPlayBarMarginBlur.Visibility = Visibility.Visible;
-        Common.PageExpandedPlayer.Dispose();
+        Common.PageExpandedPlayer?.Dispose();
         Common.PageExpandedPlayer = null;
         Common.PageMain.ExpandedPlayer.Navigate(typeof(BlankPage));
         //Common.PageMain.MainFrame.Visibility = Visibility.Visible;
@@ -612,7 +515,6 @@ DoubleAnimation verticalAnimation;
                 var item = btn.DataContext as HyPlayItem;
                 var index = HyPlayList.List.IndexOf(item);
                 HyPlayList.RemoveSong(index);
-                RefreshSongList();
             }
         }
         catch
@@ -620,12 +522,11 @@ DoubleAnimation verticalAnimation;
         }
     }
 
-    private void BtnPlayRollType_OnClick(object sender, RoutedEventArgs e)
+    private async void BtnPlayRollType_OnClick(object sender, RoutedEventArgs e)
     {
         if (!Common.IsInFm)
         {
-            bool needTrigger = false;
-            switch (NowPlayType)
+            switch (HyPlayList.NowPlayType)
             {
                 case PlayMode.DefaultRoll:
                     //变成随机
@@ -633,7 +534,6 @@ DoubleAnimation verticalAnimation;
                     NowPlayType = PlayMode.Shuffled;
                     IconPlayType.Glyph = "\uE14B";
                     FlyoutPlayRollType.Text = "随机播放";
-                    needTrigger = true;
                     break;
                 case PlayMode.Shuffled:
                     //变成单曲
@@ -641,7 +541,6 @@ DoubleAnimation verticalAnimation;
                     HyPlayList.ChangePlayMode(PlayMode.SinglePlay);
                     NowPlayType = PlayMode.SinglePlay;
                     FlyoutPlayRollType.Text = "单曲循环";
-                    needTrigger = true;
                     break;
                 case PlayMode.SinglePlay:
                     //变成顺序
@@ -655,12 +554,7 @@ DoubleAnimation verticalAnimation;
         }
         else
         {
-            _ = Common.NeteaseAPI.RequestAsync(NeteaseApis.PersonalFmTrashApi,
-                new FmTrashRequest
-                {
-                    Id = HyPlayList.NowPlayingItem.PlayItem.Id
-                });
-            PersonalFM.LoadNextFM();
+            await PersonalFM.DislikeAsync();
         }
     }
 
@@ -749,28 +643,49 @@ DoubleAnimation verticalAnimation;
         await CollapseExpandedPlayer();
     }
 
+    private DataTransferManager _sharing;
+    private Windows.Foundation.TypedEventHandler<DataTransferManager, DataRequestedEventArgs> _shareHandler;
+
+    private void CancelShare()
+    {
+        if (_sharing != null && _shareHandler != null) _sharing.DataRequested -= _shareHandler;
+        _shareHandler = null;
+        _sharing = null;
+    }
+
     private void Btn_Share_OnClick(object sender, RoutedEventArgs e)
     {
-        //TODO: 分享电台节目
-        if (HyPlayList.NowPlayingItem.ItemType != HyPlayItemType.Netease) return;
-        var dataTransferManager = DataTransferManager.GetForCurrentView();
-
-        dataTransferManager.DataRequested += (manager, args) =>
+        var current = HyPlayList.NowPlayingItem;
+        var song = current?.PlayItem;
+        if (current?.ItemType != HyPlayItemType.Netease || !MusicAtlasId.IsValid(song?.Id)) return;
+        var account = Common.AccountVersion;
+        var link = new Uri("https://music.163.com/#/song?id=" + song.Id);
+        var name = song.Name ?? "";
+        var artists = song.ArtistString;
+        CancelShare();
+        try
         {
-            var dataPackage = new DataPackage();
-            dataPackage.SetWebLink(new Uri("https://music.163.com/#/song?id=" +
-                                           HyPlayList.NowPlayingItem.PlayItem.Id));
-            dataPackage.Properties.Title = HyPlayList.NowPlayingItem.PlayItem.Name;
-            dataPackage.Properties.Description =
-                "歌手: " + string.Join(';',
-                    HyPlayList.NowPlayingItem.PlayItem.Artist
-                        .Select(t => t.name));
-            var request = args.Request;
-            request.Data = dataPackage;
-        };
-
-        //展示系统的共享ui
-        DataTransferManager.ShowShareUI();
+            _sharing = DataTransferManager.GetForCurrentView();
+            _shareHandler = (manager, args) =>
+            {
+                CancelShare();
+                if (account != Common.AccountVersion)
+                {
+                    args.Request.FailWithDisplayText("账号已切换，请重新选择歌曲。");
+                    return;
+                }
+                args.Request.Data.SetWebLink(link);
+                args.Request.Data.Properties.Title = name;
+                args.Request.Data.Properties.Description = artists;
+            };
+            _sharing.DataRequested += _shareHandler;
+            DataTransferManager.ShowShareUI();
+        }
+        catch (Exception)
+        {
+            CancelShare();
+            Common.AddToTeachingTipLists("暂时无法打开系统分享面板。");
+        }
     }
 
     private async void ToggleButton_Click(object sender, RoutedEventArgs e)
@@ -843,13 +758,9 @@ DoubleAnimation verticalAnimation;
 
     private void ButtonPlayList_OnClick(object sender, RoutedEventArgs e)
     {
-        if (HyPlayList.NowPlaying >= 0 && HyPlayList.NowPlaying < PlayItems.Count)
-            if (HyPlayList.NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating &&
-                Common.Setting.displayShuffledList)
-                // 新的随机算法
-                ListBoxPlayList.ScrollIntoView(PlayItems[HyPlayList.ShufflingIndex]);
-            else
-                ListBoxPlayList.ScrollIntoView(PlayItems[HyPlayList.NowPlaying]);
+        var current = HyPlayList.NowPlayType == PlayMode.Shuffled && Common.Setting.shuffleNoRepeating &&
+                      Common.Setting.displayShuffledList ? HyPlayList.ShufflingIndex : HyPlayList.NowPlaying;
+        if (current >= 0 && current < PlayItems.Count) ListBoxPlayList.ScrollIntoView(PlayItems[current]);
     }
 
     private void ImageContainer_OnPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -875,12 +786,32 @@ DoubleAnimation verticalAnimation;
 
     private async Task OnEnteringForeground()
     {
+        RefreshSongList();
         LoadPlayingFile(HyPlayList.NowPlayingItem);
         await RefreshPlayBarCover(HyPlayList.NowPlayingHashCode, HyPlayList.CoverBuffer);
     }
 
+    private void UserControl_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_eventsAttached) return;
+        _eventsAttached = false;
+        CancelShare();
+        StopDesktopLyrics();
+        HyPlayList.OnPlayItemChange -= LoadPlayingFile;
+        HyPlayList.OnSelectionPreview -= LoadPlayingFile;
+        HyPlayList.OnPlayPositionChange -= OnPlayPositionChange;
+        HyPlayList.OnPlayListAddDone -= RefreshSongList;
+        HyPlayList.OnSongRemoveAll -= HyPlayListOnOnSongRemoveAll;
+        HyPlayList.OnSongLikeStatusChange -= HyPlayList_OnSongLikeStatusChange;
+        HyPlayList.OnSongCoverChanged -= RefreshPlayBarCover;
+        Common.OnEnterForegroundFromBackground -= OnEnteringForeground;
+    }
+
     private async void UserControl_Loaded(object sender, RoutedEventArgs e)
     {
+        if (_eventsAttached) return;
+        _eventsAttached = true;
+        Common.BarPlayBar = this;
         InitializedAni.Begin();
         PlayBarBackgroundFadeIn.Begin();
         HyPlayList.PlayerOutgoingVolume = (double)Common.Setting.Volume / 100;
@@ -890,10 +821,17 @@ DoubleAnimation verticalAnimation;
         //HyPlayList.OnPlayPositionChange += UpdateMSTC;
         HyPlayList.OnPlayListAddDone += RefreshSongList;
         HyPlayList.OnSongRemoveAll += HyPlayListOnOnSongRemoveAll;
-        HyPlayList.OnLoginDone += HyPlayListOnOnLoginDone;
+        HyPlayList.OnSelectionPreview += LoadPlayingFile;
         HyPlayList.OnSongLikeStatusChange += HyPlayList_OnSongLikeStatusChange;
         HyPlayList.OnSongCoverChanged += RefreshPlayBarCover;
         Common.OnEnterForegroundFromBackground += OnEnteringForeground;
+        if (_visualsInitialized)
+        {
+            if (Common.Setting.toastLyric) InitializeDesktopLyric();
+            await OnEnteringForeground();
+            return;
+        }
+        _visualsInitialized = true;
         if (Common.Setting.playbarButtonsTransparent)
         {
             BtnPlayRollType.Background = new SolidColorBrush(Colors.Transparent);
@@ -908,14 +846,14 @@ DoubleAnimation verticalAnimation;
             BtnPlayStateChange.Background = Resources["SolidPlayButtonColor"] as Brush;
             PlayStateIcon.Foreground = Resources["SolidPlayButtonIconColor"] as Brush;
         }
-        else
+        else if (PlayBarBackgroundAni.Children.Count > 2)
             PlayBarBackgroundAni.Children.RemoveAt(2);
 
         if (AnalyticsInfo.VersionInfo.DeviceFamily == "Windows.Xbox")
             ButtonDesktopLyrics.Visibility = Visibility.Collapsed;
         InitializeDesktopLyric();
-        realSelectSong = false;
-        realSelectSong = true;
+        RefreshSongList();
+        if (HyPlayList.NowPlayingItem?.PlayItem != null) LoadPlayingFile(HyPlayList.NowPlayingItem);
         Common.Logs.Add("Now PlaySource is " + HyPlayList.PlaySourceId);
 
         if (Common.isExpanded)
@@ -970,7 +908,7 @@ DoubleAnimation verticalAnimation;
 
     public async Task RefreshPlayBarCover(int hashCode, IBuffer coverStream)
     {
-        if (HyPlayList.CoverStream.Size == 0) return;
+        if (coverStream == null || coverStream.Length == 0 || hashCode != HyPlayList.NowPlayingHashCode) return;
         await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, async () =>
         {
             using var stream = new InMemoryRandomAccessStream();
@@ -993,7 +931,17 @@ DoubleAnimation verticalAnimation;
         });
     }
 
-    private void HyPlayList_OnSongLikeStatusChange(bool isLiked)
+    private void HyPlayList_OnSongLikeStatusChange(bool _ignored)
+    {
+        _ = Common.Invoke(() =>
+        {
+            if (!_eventsAttached) return;
+            var current = HyPlayList.NowPlayingItem;
+            ShowLike(current?.ItemType == HyPlayItemType.Netease && Common.LikedSongs.Contains(current.PlayItem?.Id));
+        });
+    }
+
+    private void ShowLike(bool isLiked)
     {
         IconLiked.Foreground = isLiked
             ? new SolidColorBrush(Colors.Red)
@@ -1007,28 +955,6 @@ DoubleAnimation verticalAnimation;
         FlyoutLiked.Glyph = isLiked
             ? "\uE00B"
             : "\uE006";
-    }
-
-    private async void HyPlayListOnOnLoginDone()
-    {
-        if (HyPlayList.PlaySourceId == "local") return;
-        try
-        {
-            var list = await HistoryManagement.GetcurPlayingListHistory();
-            if (list.Count > 0)
-            {
-                int.TryParse(ApplicationData.Current.LocalSettings.Values["nowSongPointer"].ToString(),
-                    out HyPlayList.NowPlaying);
-                HyPlayList.AppendNcSongs(list);
-                HyPlayList.NotifyPlayItemChanged(HyPlayList.NowPlayingItem);
-            }
-
-            list.Clear();
-        }
-        catch
-        {
-            // ignored
-        }
     }
 
     private void SetABStartPointButton_Click(object sender, RoutedEventArgs e)
@@ -1096,8 +1022,6 @@ DoubleAnimation verticalAnimation;
 
     private void BtnReverse_Click(object sender, RoutedEventArgs e)
     {
-        HyPlayList.List.Reverse();
-        HyPlayList.SongAppendDone();
-        HyPlayList.NowPlaying = HyPlayList.List.Count - HyPlayList.NowPlaying - 1;
+        HyPlayList.ReverseQueue();
     }
 }

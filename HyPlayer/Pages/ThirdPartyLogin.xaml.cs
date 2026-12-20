@@ -21,6 +21,7 @@ public sealed partial class ThirdPartyLogin : Page, IDisposable
 
     public bool Navigated;
     private bool disposedValue;
+    private bool _confirming;
 
     public ThirdPartyLogin()
     {
@@ -56,9 +57,9 @@ public sealed partial class ThirdPartyLogin : Page, IDisposable
     private void ThirdPartyLoginWebview_Loaded(object sender, RoutedEventArgs e)
     {
         // 10 - 微信    5 - QQ     2 - 微博
-        if (!Navigated)
+        if (!disposedValue && !Navigated)
         {
-            ThirdPartyLoginWebview.Source = new Uri("http://music.163.com/api/sns/authorize?snsType=" + LoginType + "&clientType=mobile&callbackType=Login");
+            ThirdPartyLoginWebview.Source = new Uri("https://music.163.com/api/sns/authorize?snsType=" + LoginType + "&clientType=mobile&callbackType=Login");
             Navigated = true;
             LoadingRingContainer.Visibility = Visibility.Collapsed;
         }
@@ -66,16 +67,31 @@ public sealed partial class ThirdPartyLogin : Page, IDisposable
 
     private async void ThirdPartyLoginWebview_NavigationCompleted(WebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
-        if (sender.Source.ToString().StartsWith("https://music.163.com/back/sns"))
+        if (_confirming || disposedValue || !args.IsSuccess || !AccountSession.IsCallback(sender.Source)) return;
+        var page = Common.PageBase;
+        var session = Common.AccountVersion;
+        bool Current() => !disposedValue && page == Common.PageBase && Common.BaseFrame?.Content == this &&
+                          session == Common.AccountVersion && AccountSession.IsCallback(sender.Source);
+        if (page == null || !Current()) return;
+        _confirming = true;
+        LoadingRingContainer.Visibility = Visibility.Visible;
+        try
         {
-            LoadingRingContainer.Visibility = Visibility.Visible;
             var cookies = await sender.CoreWebView2.CookieManager.GetCookiesAsync("https://music.163.com");
-            var cookiestring = string.Empty;
-            foreach (var cookie in cookies)
-            {
-                Common.NeteaseAPI.Option.Cookies.Add(cookie.Name, cookie.Value);
-            }
-            await Common.PageBase.LoginDone();
+            if (!Current()) return;
+            var candidate = Common.CreateSessionApi();
+            foreach (var cookie in cookies) candidate.Option.Cookies[cookie.Name] = cookie.Value;
+            if (!await page.ConfirmExternalAsync(candidate, Current) && Current())
+                Common.AddToTeachingTipLists("未能确认账号，请返回后重试。");
+        }
+        catch (Exception)
+        {
+            if (Current()) Common.AddToTeachingTipLists("未能完成授权，请返回后重试。");
+        }
+        finally
+        {
+            _confirming = false;
+            if (!disposedValue) LoadingRingContainer.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -83,12 +99,12 @@ public sealed partial class ThirdPartyLogin : Page, IDisposable
     {
         if (!disposedValue)
         {
+            disposedValue = true;
             if (disposing)
             {
                 ThirdPartyLoginWebview.Close();
             }
             ThirdPartyLoginWebview = null;
-            disposedValue = true;
         }
     }
 

@@ -14,8 +14,8 @@ public partial class SimpleLinerList : UserControl
 {
     public static readonly DependencyProperty ListItemsProperty = DependencyProperty.Register(
         "ListItems", typeof(ObservableCollection<SimpleListItem>),
-        typeof(SimpleListItem),
-        new PropertyMetadata(new ObservableCollection<SimpleListItem>())
+        typeof(SimpleLinerList),
+        new PropertyMetadata(null)
     );
 
     public static readonly DependencyProperty ListHeaderProperty = DependencyProperty.Register(
@@ -26,6 +26,7 @@ public partial class SimpleLinerList : UserControl
 
     public SimpleLinerList()
     {
+        ListItems = new ObservableCollection<SimpleListItem>();
         InitializeComponent();
     }
 
@@ -47,20 +48,21 @@ public partial class SimpleLinerList : UserControl
         set => SetValue(ListItemsProperty, value);
     }
 
+    internal void ScrollToStart()
+    {
+        if (ListItems.Count != 0)
+            ItemList.ScrollIntoView(ListItems[0], ScrollIntoViewAlignment.Leading);
+    }
+
     private void ItemList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ItemList.SelectedIndex >= 0)
-            _ = Common.NavigatePageResource(ListItems[ItemList.SelectedIndex].ResourceId);
+        if (ItemList.SelectedItem is not SimpleListItem row || string.IsNullOrWhiteSpace(row.ResourceId)) return;
+        ItemList.SelectedIndex = -1;
+        _ = Common.NavigatePageResource(row.ResourceId);
     }
 
     private async void BtnPlayClick(object sender, RoutedEventArgs e)
     {
-        HyPlayList.RemoveAllSong();
-        await HyPlayList.AppendNcSource(((Button)sender).Tag.ToString());
-        if (((Button)sender).Tag.ToString().Substring(0, 2) == "pl" ||
-            ((Button)sender).Tag.ToString().Substring(0, 2) == "al")
-            HyPlayList.PlaySourceId = ((Button)sender).Tag.ToString().Substring(2);
-        HyPlayList.NowPlaying = -1;
-        HyPlayList.SongMoveNext();
+        if ((sender as Button)?.Tag is string source) await HyPlayList.PlaySourceAsync(source);
     }
 }

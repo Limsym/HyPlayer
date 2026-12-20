@@ -1,188 +1,122 @@
-﻿#region
-
-using HyPlayer.Classes;
+﻿using HyPlayer.Classes;
 using HyPlayer.Controls;
 using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi.ApiContracts;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Pages;
 
-/// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
-/// </summary>
 public sealed partial class Home : Page, IDisposable
 {
-    private static List<string> RandomSlogen = new()
-    {
-        "用音乐开启新的一天吧",
-        "戴上耳机 享受新的一天吧"
-    };
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-    private CancellationToken _cancellationToken;
-    private Task _rankListLoaderTask;
-
-    private bool disposedValue = false;
+    private readonly PlaybackRequests _refresh = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _disposed;
+    private bool _subscribed;
 
     public Home()
     {
         InitializeComponent();
-        _cancellationToken = _cancellationTokenSource.Token;
+        Loaded += Home_Loaded;
+        Unloaded += Home_Unloaded;
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void Home_Loaded(object sender, RoutedEventArgs args)
     {
-        base.OnNavigatedTo(e);
-        if (Common.Logined)
-            LoadLoginedContent();
-        else LoadUnLoginedContent();
-        HyPlayList.OnLoginDone += LoadLoginedContent;
+        if (_disposed || _subscribed) return;
+        _subscribed = true;
+        HyPlayList.OnLoginDone += Refresh;
+        Refresh();
     }
 
-    private void LoadUnLoginedContent()
+    private void Home_Unloaded(object sender, RoutedEventArgs args)
     {
-        _rankListLoaderTask = LoadRanklist();
+        _subscribed = false;
+        HyPlayList.OnLoginDone -= Refresh;
+        _refresh.Invalidate();
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        HyPlayList.OnLoginDone -= LoadLoginedContent;
-        UnLoginedContent.Children.Clear();
-        //DailySongContainer.Children.Clear();
-        RankPlayList.Children.Clear();
-        //MySongHis.Children.Clear();
-        RecommendSongListContainer.Children.Clear();
-        if (_rankListLoaderTask != null && !_rankListLoaderTask.IsCompleted)
-        {
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _rankListLoaderTask;
-            }
-            catch
-            {
-                Dispose();
-                return;
-            }
-        }
         Dispose();
+        base.OnNavigatedFrom(e);
     }
 
-    private async void LoadLoginedContent()
+    private void Refresh_Click(object sender, RoutedEventArgs e) => Refresh();
+
+    private async void Refresh()
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
-        _ = Common.Invoke(() =>
-        {
-            _cancellationToken.ThrowIfCancellationRequested();
-            UnLoginedContent.Visibility = Visibility.Collapsed;
-            LoginedContent.Visibility = Visibility.Visible;
-            TbHelloUserName.Text = Common.LoginedUser?.name ?? string.Empty;
-            UserImageRect.ImageSource = Common.Setting.noImage
-    ? null
-    : new BitmapImage(new Uri(Common.LoginedUser?.avatar, UriKind.RelativeOrAbsolute));
+        if (_disposed || !_subscribed) return;
+        var request = _refresh.Begin();
+        var session = Common.AccountVersion;
+        var signedIn = Common.Logined;
+        var api = Common.NeteaseAPI;
+        bool Current() => !_disposed && _subscribed && !request.Token.IsCancellationRequested &&
+            session == Common.AccountVersion && _refresh.Version == request.Version;
+        RefreshButton.IsEnabled = false;
+        AccountActions.Visibility = Suggestions.Visibility = signedIn ? Visibility.Visible : Visibility.Collapsed;
+        TbHelloUserName.Text = signedIn ? Common.LoginedUser?.name ?? "我的音乐" : "登录后可查看推荐和喜欢的音乐";
+        UserImageRect.ImageSource = signedIn ? new UserDisplay(Common.LoginedUser).AvatarSource : null;
+        if (!signedIn) RecommendSongListContainer.Children.Clear();
 
-        });
-        //我们直接Batch吧
-        try
+        async Task LoadAsync(StackPanel panel, TextBlock status, Func<CancellationToken, Task<IEnumerable<NCPlayList>>> load)
         {
-            var ret = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ToplistApi, _cancellationToken);
-            if (ret.IsError)
-            {
-                Common.AddToTeachingTipLists("加载榜单出错", ret.Error.Message);
-            }
-            else
-            {
-                _ = Common.Invoke(() =>
-                {
-                    _cancellationToken.ThrowIfCancellationRequested();
-                    RankPlayList.Children.Clear();
-                    foreach (var bditem in ret.Value?.List ?? [])
-                        RankPlayList.Children.Add(new PlaylistItem(bditem.MapToNCPlayList()));
-                });
-            }
-
-            //推荐歌单加载部分 - 优先级稍微靠后下
+            var fresh = panel.Children.Count == 0;
+            status.Text = fresh ? "正在加载…" : "正在更新…";
+            status.Visibility = Visibility.Visible;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(18));
             try
             {
-                var ret1 = await Common.NeteaseAPI.RequestAsync(NeteaseApis.RecommendResourceApi, _cancellationToken);
-                if (ret1.IsError)
-                {
-                    Common.AddToTeachingTipLists("加载推荐歌单出错", ret1.Error.Message);
-                }
-                else
-                {
-                    _ = Common.Invoke(() =>
-                    {
-                        _cancellationToken.ThrowIfCancellationRequested();
-                        RecommendSongListContainer.Children.Clear();
-                        foreach (var item in ret1.Value?.Recommends ?? [])
-                            RecommendSongListContainer.Children.Add(new PlaylistItem(item.MapToNCPlayList()));
-                    });
-                }
+                var source = await load(timeout.Token);
+                if (!Current()) return;
+                timeout.Token.ThrowIfCancellationRequested();
+                if (source == null) throw new InvalidOperationException();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var cards = source.Where(x => MusicAtlasId.IsValid(x?.plid) && seen.Add(x.plid))
+                    .Select(x => new PlaylistItem(x)).ToList();
+                panel.Children.Clear();
+                foreach (var card in cards) panel.Children.Add(card);
+                status.Text = cards.Count == 0 ? "暂无歌单" : "";
+                status.Visibility = cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                    Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+                if (Current()) status.Text = fresh ? "暂时无法加载，请点击上方刷新。" : "更新失败，已保留上次结果。";
             }
         }
-        catch (Exception ex)
+
+        var charts = LoadAsync(RankList, RankStatus, async token =>
         {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            var result = await api.RequestAsync(NeteaseApis.ToplistApi, token);
+            return result.IsError ? null : result.Value?.List?.Select(x => x?.MapToNCPlayList());
+        });
+        var recommendations = !signedIn ? Task.CompletedTask : LoadAsync(RecommendSongListContainer,
+            SuggestionStatus, async token =>
+            {
+                var result = await api.RequestAsync(NeteaseApis.RecommendResourceApi, token);
+                return result.IsError ? null : result.Value?.Recommends?.Select(x => x?.MapToNCPlayList());
+            });
+        try { await Task.WhenAll(charts, recommendations); }
+        finally
+        {
+            if (Current()) RefreshButton.IsEnabled = true;
+            _refresh.Finish(request);
         }
     }
 
-    public async Task LoadRanklist()
+    private void dailyRcmTapped(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
-        _cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            var json = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ToplistApi, _cancellationToken);
-            if (json.IsError)
-            {
-                Common.AddToTeachingTipLists("加载榜单出错", json.Error.Message);
-                return;
-            }
-            foreach (var PlaylistItemJson in json.Value.List ?? [])
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var ncp = PlaylistItemJson.MapToNCPlayList();
-                RankList.Children.Add(new PlaylistItem(ncp));
-            }
-        }
-        catch (Exception ex)
-        {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-    }
-
-    private void Button_Click_1(object sender, RoutedEventArgs e)
-    {
-        PersonalFM.InitPersonalFM();
-    }
-
-    private void dailyRcmTapped(object sender, TappedRoutedEventArgs e)
-    {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
+        if (_disposed || !Common.Logined) return;
         Common.NavigatePage(typeof(SongListDetail), new NCPlayList
         {
-            cover = "ms-appx:/Assets/icon.png",
+            cover = "ms-appx:///Assets/icon.png",
             creater = new NCUser
             {
                 avatar = "https://p1.music.126.net/KxePid7qTvt6V2iYVy-rYQ==/109951165050882728.jpg",
@@ -197,56 +131,37 @@ public sealed partial class Home : Page, IDisposable
         });
     }
 
-    private void FMTapped(object sender, TappedRoutedEventArgs e)
+    private void FMTapped(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
-        PersonalFM.InitPersonalFM();
+        if (!_disposed && Common.Logined) PersonalFM.InitPersonalFM();
     }
 
-    private void LikedSongListTapped(object sender, TappedRoutedEventArgs e)
+    private void LikedSongListTapped(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
-        Common.NavigatePage(typeof(SongListDetail), Common.MySongLists[0].plid);
+        if (!_disposed) _ = Common.OpenLikedSongsAsync();
     }
 
-    private void HeartBeatTapped(object sender, TappedRoutedEventArgs e)
+    private void HeartBeatTapped(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
-        _ = Api.EnterIntelligencePlay(_cancellationToken);
+        if (!_disposed && Common.Logined) _ = Api.EnterIntelligencePlay(_lifetime.Token);
     }
 
-    private void UserTapped(object sender, TappedRoutedEventArgs e)
+    private void UserTapped(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(Home));
-        Common.NavigatePage(typeof(Me), null, null);
-    }
-
-    private void Dispose(bool disposing)
-    {
-        if (!disposedValue)
-        {
-            if (disposing)
-            {
-                RecommendSongListContainer.Children.Clear();
-                MainContainer.Children.Clear();
-                UnLoginedContent.Children.Clear();
-                RankList.Children.Clear();
-                RankPlayList.Children.Clear();
-                _cancellationTokenSource.Dispose();
-            }
-            HyPlayList.OnLoginDone -= LoadLoginedContent;
-            disposedValue = true;
-        }
-    }
-
-    ~Home()
-    {
-        Dispose(disposing: false);
+        if (!_disposed && Common.Logined) Common.NavigatePage(typeof(Me));
     }
 
     public void Dispose()
     {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
+        if (_disposed) return;
+        _disposed = true;
+        Home_Unloaded(this, null);
+        Loaded -= Home_Loaded;
+        Unloaded -= Home_Unloaded;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        RecommendSongListContainer.Children.Clear();
+        RankList.Children.Clear();
+        UserImageRect.ImageSource = null;
     }
 }

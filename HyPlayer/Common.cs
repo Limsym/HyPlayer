@@ -52,6 +52,15 @@ namespace HyPlayer
         public delegate Task PlaybarVisibilityChangedEvent(bool isActivated);
 
         public static bool Logined = false;
+        public static string PlaybackOwner => Logined && LoginedUser?.id is string id && MusicAtlasId.IsValid(id) ? id : "guest";
+        private static long _accountVersion;
+        internal static long AccountVersion => System.Threading.Interlocked.Read(ref _accountVersion);
+        internal static void AdvanceAccount()
+        {
+            LikedSongs.Reset(System.Threading.Interlocked.Increment(ref _accountVersion));
+            LikedPlaylistId = null;
+            MySongLists.Clear();
+        }
         public static bool IsInFm = false;
         public static bool IsInBackground = false;
 #nullable enable
@@ -72,8 +81,25 @@ namespace HyPlayer
         public static Setting Setting = new();
         public static bool ShowLyricSound = true;
         public static bool ShowLyricTrans = true;
-        public static List<string> LikedSongs = new();
-        public static List<NCPlayList> MySongLists = new();
+        internal static readonly PlaybackLikes LikedSongs = new();
+        public static readonly List<NCPlayList> MySongLists = new();
+        internal static string LikedPlaylistId;
+        internal static async Task OpenLikedSongsAsync()
+        {
+            var session = AccountVersion;
+            var page = PageBase;
+            var active = BaseFrame?.Content;
+            if (PlaybackOwner == "guest" || page == null)
+            {
+                AddToTeachingTipLists("登录后可查看喜欢的音乐。");
+                return;
+            }
+            if (!MusicAtlasId.IsValid(LikedPlaylistId)) await page.LoadSongList();
+            if (session != AccountVersion || page != PageBase || !ReferenceEquals(active, BaseFrame?.Content)) return;
+            var favorite = MySongLists.FirstOrDefault(p => p.plid == LikedPlaylistId);
+            if (favorite == null) AddToTeachingTipLists("暂未识别喜欢的歌单，请稍后刷新。");
+            else NavigatePage(typeof(SongListDetail), favorite);
+        }
         public static DisplayRequest DisplayRequest = new();
         public static readonly Stack<NavigationHistoryItem> NavigationHistory = new();
         public static readonly DateTime UnixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc).ToLocalTime();
@@ -83,9 +109,35 @@ namespace HyPlayer
             HttpClientHandler = NeteaseCloudMusicApiHandler.HttpClientHandler;
             HttpClientHandler.UseProxy = Setting.EnableProxy;
             HttpClient = new HttpClient(HttpClientHandler);
-            NeteaseAPI = new NeteaseCloudMusicApiHandler(HttpClient);
-            NeteaseAPI.Option.AdditionalParameters = Setting.ApiAdditionalParameters;
-            NeteaseAPI.Option.FakeCheckToken = Setting.EnableCheckTokenApi;
+            NeteaseAPI = CreateSessionApi();
+        }
+
+        // The transport has UseCookies disabled. Each login attempt owns a separate option
+        // dictionary, so delayed Set-Cookie responses can never mutate a later account.
+        internal static NeteaseCloudMusicApiHandler CreateSessionApi(bool configured = false)
+        {
+            var api = new NeteaseCloudMusicApiHandler(HttpClient);
+            try
+            {
+                var options = Setting.ApiAdditionalParameters;
+                if (configured)
+                {
+                    options.Cookies ??= new();
+                    options.Headers ??= new();
+                    options.EApiHeaders ??= new();
+                    options.DataTokens ??= new();
+                    api.Option.AdditionalParameters = options;
+                }
+                else if (options.Cookies?.TryGetValue("deviceId", out var device) == true &&
+                         !string.IsNullOrWhiteSpace(device))
+                {
+                    api.Option.AdditionalParameters.Cookies["deviceId"] = device;
+                    api.Option.AdditionalParameters.Headers["deviceId"] = device;
+                }
+                api.Option.FakeCheckToken = Setting.EnableCheckTokenApi;
+            }
+            catch (Exception) { /* Corrupt optional settings should not prevent local playback. */ }
+            return api;
         }
         public static bool isExpanded
         {
@@ -193,6 +245,7 @@ namespace HyPlayer
 
         public static void NavigatePage(Type SourcePageType, object paratmer = null, object ignore = null)
         {
+            if (BaseFrame?.Content is MusicAtlasPage map && map.DeferNavigation(() => NavigatePage(SourcePageType, paratmer, ignore))) return;
             if (Setting.forceMemoryGarbage)
             {
                 if (NavigationHistory.Count >= 1 && PageBase.NavMain.SelectedItem == NavigationHistory.Peek().Item)
@@ -228,6 +281,7 @@ namespace HyPlayer
 
         public static async Task NavigatePageResource(string resourceId)
         {
+            if (string.IsNullOrEmpty(resourceId) || resourceId.Length <= 2) return;
             switch (resourceId.Substring(0, 2))
             {
                 case "al":
@@ -246,8 +300,12 @@ namespace HyPlayer
                     NavigatePage(typeof(Me), resourceId.Substring(2));
                     break;
                 case "ns":
-                    await HyPlayList.AppendNcSource(resourceId);
-                    HyPlayList.SongMoveTo(HyPlayList.List.FindIndex(t => "ns" + t.PlayItem.Id == resourceId));
+                    if (await HyPlayList.AppendNcSource(resourceId))
+                    {
+                        var slot = HyPlayList.List.FindIndex(t => t?.ItemType == HyPlayItemType.Netease &&
+                            t.PlayItem?.IsLocalFile == false && "ns" + t.PlayItem.Id == resourceId);
+                        if (slot >= 0) HyPlayList.SongMoveTo(slot);
+                    }
                     break;
                 case "ml":
                     NavigatePage(typeof(MVPage), resourceId.Substring(2));
@@ -283,6 +341,7 @@ namespace HyPlayer
 
         public static void NavigateBack()
         {
+            if (BaseFrame?.Content is MusicAtlasPage map && map.DeferNavigation(NavigateBack)) return;
             if (Setting.forceMemoryGarbage)
             {
                 if (NavigationHistory.Count > 1)
@@ -1125,19 +1184,7 @@ namespace HyPlayer
 
         public string cacheDir
         {
-            get
-            {
-                try
-                {
-                    return GetSettings(nameof(cacheDir), ApplicationData.Current.LocalCacheFolder
-                        .CreateFolderAsync("songCache", CreationCollisionOption.OpenIfExists).AsTask().GetAwaiter()
-                        .GetResult().Path);
-                }
-                catch
-                {
-                    return ApplicationData.Current.LocalCacheFolder.Path;
-                }
-            }
+            get => GetSettings(nameof(cacheDir), System.IO.Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "songCache"));
             set
             {
                 ApplicationData.Current.LocalSettings.Values[nameof(cacheDir)] = value;
@@ -1810,38 +1857,38 @@ namespace HyPlayer
         }
 
         public bool LastFMLogined => LastFMManager.LastfmLogined;
-        public bool SaveCookies()
+        internal bool RememberSession(NeteaseCloudMusicApiHandler api)
         {
-            var container = ApplicationData.Current.LocalSettings.CreateContainer("LoginedUser", ApplicationDataCreateDisposition.Always);
-            container.Values.Clear();
-            foreach (var item in Common.NeteaseAPI.Option.Cookies)
+            try
             {
-                container.Values[item.Key] = item.Value;
+                var settings = ApplicationData.Current.LocalSettings;
+                settings.Values[AccountSession.SignOutMarker] = true;
+                var stored = settings.CreateContainer("LoginedUser", ApplicationDataCreateDisposition.Always);
+                return AccountSession.Replace(settings.Values, stored.Values, api.Option.Cookies.ToArray());
             }
-            return true;
+            catch (Exception) { return false; }
         }
-        public bool LoadCookies()
-        {
-            if (ApplicationData.Current.LocalSettings.Containers.TryGetValue("LoginedUser", out var container))
-            {
-                if (container.Values.Count == 0)
-                {
-                    return false;
-                }
-                else
-                {
-                    foreach (var item in container.Values)
-                    {
-                        Common.NeteaseAPI.Option.Cookies.Add(item.Key, (string)item.Value);
-                    }
 
-                    return true;
-                }
-            }
-            else
+        internal bool RestoreSession(NeteaseCloudMusicApiHandler api)
+        {
+            var settings = ApplicationData.Current.LocalSettings;
+            if (!AccountSession.CanRestore(settings.Values)) return false;
+            settings.Containers.TryGetValue("LoginedUser", out var saved);
+            return AccountSession.Read(settings.Values, saved?.Values, api.Option.Cookies) ||
+                   api.Option.AdditionalParameters.Cookies.Keys.Any(key => key != "deviceId");
+        }
+
+        internal bool ForgetSession()
+        {
+            try
             {
-                return false;
+                var settings = ApplicationData.Current.LocalSettings;
+                settings.Values[AccountSession.SignOutMarker] = true;
+                foreach (var name in new[] { "LoginedUser", "Cookies" })
+                    if (settings.Containers.TryGetValue(name, out var saved)) saved.Values.Clear();
+                return true;
             }
+            catch (Exception) { return false; }
         }
 
 #nullable enable
@@ -1875,180 +1922,6 @@ namespace HyPlayer
             {
                 return defaultValue;
             }
-        }
-    }
-
-    internal class HistoryManagement
-    {
-        public static void InitializeHistoryTrack()
-        {
-            var list = new List<string>();
-            if (ApplicationData.Current.LocalSettings.Values["songHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonConvert.SerializeObject(list);
-            if (ApplicationData.Current.LocalSettings.Values["songHistory"].ToString().StartsWith("[{"))
-                ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonConvert.SerializeObject(list);
-            if (ApplicationData.Current.LocalSettings.Values["searchHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["searchHistory"] = JsonConvert.SerializeObject(list);
-            if (ApplicationData.Current.LocalSettings.Values["songlistHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonConvert.SerializeObject(list);
-            if (ApplicationData.Current.LocalSettings.Values["curPlayingListHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["curPlayingListHistory"] =
-                    JsonConvert.SerializeObject(list);
-            if (ApplicationData.Current.LocalSettings.Values["curPlayingListHistory"].ToString().StartsWith("[{"))
-                ApplicationData.Current.LocalSettings.Values["curPlayingListHistory"] =
-                    JsonConvert.SerializeObject(list);
-            if (ApplicationData.Current.LocalSettings.Values["songlistHistory"].ToString().StartsWith("[{"))
-                ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonConvert.SerializeObject(list);
-        }
-
-        public static void AddNCSongHistory(string songid)
-        {
-            var list = new List<string>();
-            list = JsonConvert.DeserializeObject<List<string>>(ApplicationData.Current.LocalSettings
-                .Values["songHistory"].ToString());
-
-            list.Remove(songid);
-            list.Insert(0, songid);
-            if (list.Count >= 300)
-                list.RemoveRange(9, list.Count - 300);
-            ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonConvert.SerializeObject(list);
-        }
-
-        public static void AddSearchHistory(string Text)
-        {
-            var list = new List<string>();
-            list = JsonConvert.DeserializeObject<List<string>>(ApplicationData.Current.LocalSettings
-                .Values["searchHistory"].ToString());
-            if (!list.Contains(Text))
-            {
-                list.Insert(0, Text);
-            }
-            else
-            {
-                list.RemoveAll(t => t == Text);
-                list.Insert(0, Text);
-            }
-
-            ApplicationData.Current.LocalSettings.Values["searchHistory"] = JsonConvert.SerializeObject(list);
-        }
-
-        public static void AddSonglistHistory(string playListid)
-        {
-            var list = new List<string>();
-            list = JsonConvert.DeserializeObject<List<string>>(ApplicationData.Current.LocalSettings
-                .Values["songlistHistory"].ToString());
-
-            list.Remove(playListid);
-            list.Insert(0, playListid);
-            if (list.Count >= 100)
-                list.RemoveRange(100, list.Count - 100);
-            ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonConvert.SerializeObject(list);
-        }
-
-        public static async Task SetcurPlayingListHistory(List<string> songids)
-        {
-            if (Common.Setting.advancedMusicHistoryStorage)
-                try
-                {
-                    var file = await ApplicationData.Current.LocalCacheFolder.CreateFileAsync("songPlayHistory",
-                        CreationCollisionOption.OpenIfExists);
-                    await FileIO.WriteTextAsync(file, string.Join("\r\n", songids));
-                }
-                catch
-                {
-                    // ignored
-                }
-            else
-                //低级音乐存储
-                ApplicationData.Current.LocalSettings.Values["curPlayingListHistory"] =
-                    JsonConvert.SerializeObject(songids.Count > 100 ? songids.GetRange(0, 100) : songids);
-        }
-
-        public static async Task ClearHistory()
-        {
-            var list = new List<string>();
-            ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonConvert.SerializeObject(list);
-            ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonConvert.SerializeObject(list);
-            ApplicationData.Current.LocalSettings.Values["searchHistory"] = JsonConvert.SerializeObject(list);
-            await (await ApplicationData.Current.LocalCacheFolder.CreateFileAsync("songPlayHistory",
-                CreationCollisionOption.OpenIfExists)).DeleteAsync();
-        }
-
-        public static async Task<List<NCSong>> GetNCSongHistory()
-        {
-            try
-            {
-                var songIds = JsonConvert.DeserializeObject<List<string>>(ApplicationData.Current.LocalSettings
-                    .Values["songHistory"].ToString());
-                var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongDetailApi,
-                    new SongDetailRequest()
-                    {
-                        IdList = songIds
-                    });
-                if (result.IsSuccess)
-                {
-                    return result.Value.Songs?.Select(t => t.MapToNcSong()).ToList();
-                }
-            }
-            catch (Exception e)
-            {
-                Common.AddToTeachingTipLists(e.Message, (e.InnerException ?? new Exception()).Message);
-            }
-
-            return [];
-        }
-
-        public static List<string> GetSearchHistory()
-        {
-            return JsonConvert.DeserializeObject<List<string>>(ApplicationData.Current.LocalSettings
-                .Values["searchHistory"].ToString());
-        }
-
-        public static async Task<List<NCSong>> GetcurPlayingListHistory()
-        {
-            var retsongs = new List<NCSong>();
-            List<string> trackIds = new();
-            if (Common.Setting.advancedMusicHistoryStorage)
-                trackIds = (await FileIO.ReadTextAsync(
-                    await ApplicationData.Current.LocalCacheFolder.CreateFileAsync("songPlayHistory",
-                        CreationCollisionOption.OpenIfExists))).Split("\r\n").ToList();
-            else
-                //低级音乐存储
-                trackIds = JsonConvert.DeserializeObject<List<string>>(ApplicationData.Current.LocalSettings
-                    .Values["curPlayingListHistory"].ToString()) ?? new List<string>();
-
-            if (trackIds == null || string.IsNullOrEmpty(trackIds.FirstOrDefault()))
-                return retsongs;
-            var nowIndex = 0;
-            while (nowIndex * 500 < trackIds.Count)
-            {
-                var nowIds = trackIds.GetRange(nowIndex * 500,
-                    Math.Min(500, trackIds.Count - nowIndex * 500));
-                try
-                {
-                    var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.SongDetailApi,
-                        new SongDetailRequest()
-                        {
-                            IdList = nowIds
-                        });
-                    nowIndex++;
-                    if (json.IsError)
-                    {
-                        Common.AddToTeachingTipLists("加载当前播放失败", json.Error.Message);
-                        continue;
-                    }
-
-                    var ncSongs = json.Value.Songs?.Select(t => t.MapToNcSong()).ToList();
-                    retsongs.AddRange(ncSongs ?? []);
-                }
-                catch (Exception ex)
-                {
-                    Common.AddToTeachingTipLists(ex.Message,
-                        (ex.InnerException ?? new Exception()).Message);
-                }
-            }
-
-            return retsongs;
         }
     }
 

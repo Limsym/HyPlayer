@@ -81,7 +81,7 @@ public sealed partial class MainPage
                 Common.NavigatePage(typeof(Me));
                 break;
             case "likedsongs":
-                Common.NavigatePage(typeof(SongListDetail), Common.MySongLists[0].plid);
+                _ = Common.OpenLikedSongsAsync();
                 break;
             case "local":
                 Common.NavigatePage(typeof(LocalMusicPage));

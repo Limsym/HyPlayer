@@ -15,7 +15,7 @@
         Padding="10"
         Header="{x:Bind ListHeader, Mode=OneWay}"
         ItemContainerStyle="{StaticResource ListViewItemStyle}"
-        ItemsSource="{x:Bind ListItems}"
+        ItemsSource="{x:Bind ListItems, Mode=OneWay}"
         SelectionChanged="ItemList_SelectionChanged"
         ShowsScrollingPlaceholders="True">
         <interactivity:Interaction.Behaviors>

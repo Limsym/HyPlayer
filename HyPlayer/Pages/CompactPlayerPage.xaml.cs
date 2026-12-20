@@ -74,6 +74,7 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
         HyPlayList.OnSongCoverChanged += HyPlayList_OnSongCoverChanged;
         HyPlayList.OnPlayPositionChange += HyPlayList_OnPlayPositionChange;
         HyPlayList.OnPlayItemChange += OnChangePlayItem;
+        HyPlayList.OnSelectionPreview += OnChangePlayItem;
         HyPlayList.OnLyricChange += OnLyricChanged;
         //LeaveAnimation.Completed += LeaveAnimation_Completed;
         HyPlayList.OnSongLikeStatusChange += HyPlayList_OnSongLikeStatusChange;
@@ -85,7 +86,7 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
 
     private async Task HyPlayList_OnSongCoverChanged(int hashCode, IBuffer coverStream)
     {
-        if (HyPlayList.CoverStream.Size == 0) return;
+        if (disposedValue || coverStream == null || coverStream.Length == 0 || hashCode != HyPlayList.NowPlayingHashCode) return;
         await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, async () =>
         {
             using var stream = new InMemoryRandomAccessStream();
@@ -111,21 +112,9 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
     {
         _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
         {
-            NowProgress = position.TotalMilliseconds;
-            if (HyPlayList.FadeProcessStatus && !HyPlayList.AutoFadeProcessing)
-            {
-                PlayStateIcon.Glyph =
-                HyPlayList.CurrentFadeInOutState == HyPlayList.FadeInOutState.FadeIn
-                    ? "\uF8AE"
-                    : "\uF5B0";
-            }
-            else
-            {
-                PlayStateIcon.Glyph =
-                HyPlayList.Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing
-                    ? "\uF8AE"
-                    : "\uF5B0";
-            }
+            if (disposedValue) return;
+            NowProgress = Math.Max(0, HyPlayList.DisplayPosition.TotalMilliseconds);
+            PlayStateIcon.Glyph = HyPlayList.CanPause ? "\uF8AE" : "\uF5B0";
         });
     }
     /*
@@ -159,6 +148,9 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
     {
         _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
         {
+            if (disposedValue) return;
+            var item = HyPlayList.NowPlayingItem;
+            isLiked = item?.ItemType == HyPlayItemType.Netease && Common.LikedSongs.Contains(item.PlayItem?.Id);
             IconLiked.Foreground = isLiked
                 ? new SolidColorBrush(Colors.Red)
                 : Application.Current.Resources["TextFillColorPrimaryBrush"] as Brush;
@@ -220,70 +212,40 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
 
     private void OnLyricChanged()
     {
-        if (HyPlayList.LyricPos == -1) return;
-        if (HyPlayList.LyricInfo.Lyrics.Count <= HyPlayList.LyricPos) return;
-        if (HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].LyricLine is KaraokeLyricsLine kara)
-        {
-            LyricControl.QuickRenderMode = false;
-            if (kara.Duration.TotalSeconds > 1)
-            {
-                _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => { ChangeLyric(); });
-                return;
-            }
-        }
-        else if (HyPlayList.LyricPos < HyPlayList.LyricInfo.Lyrics.Count - 1 && HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos + 1].LyricLine is LrcLyricsLine lrcLine)
-        {
-            if (lrcLine.StartTime.TotalSeconds - HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].LyricLine.StartTime.TotalSeconds > 1)
-            {
-                LyricControl.QuickRenderMode = false;
-                _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => { ChangeLyric(); });
-                return;
-            }
-            else
-            {
-                LyricControl.QuickRenderMode = true;
-            }
-        }
-        ChangeLyric();
-    }
-
-
-    private void ChangeLyric()
-    {
-
+        if (disposedValue) return;
         _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
         {
-            LyricText = HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].LyricLine.CurrentLyric;
-            LyricControl.Lyric = HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos];
+            if (disposedValue) return;
+            var lines = HyPlayList.LyricInfo.Lyrics;
+            var at = HyPlayList.LyricPos;
+            if (at < 0 || at >= lines.Count)
+            {
+                LyricText = "";
+                return;
+            }
+            var line = lines[at];
+            var next = at + 1 < lines.Count ? lines[at + 1].LyricLine : null;
+            LyricControl.QuickRenderMode = !(line.LyricLine is KaraokeLyricsLine) && next != null &&
+                                           (next.StartTime - line.LyricLine.StartTime).TotalSeconds <= 1;
+            LyricText = line.LyricLine.CurrentLyric ?? "";
+            LyricControl.Lyric = line;
         });
-
     }
 
     private void OnChangePlayItem(HyPlayItem item)
     {
         _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
         {
+            if (disposedValue || !ReferenceEquals(item?.PlayItem, HyPlayList.NowPlayingItem?.PlayItem)) return;
+            if (HyPlayList.CoverBuffer == null) AlbumImageBrushSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
+            NowProgress = HyPlayList.DisplayPosition.TotalMilliseconds;
+            TotalProgress = PlaybackTimeline.Duration(item?.PlayItem?.LengthInMilliseconds ?? 0).TotalMilliseconds;
             NowPlayingName = item?.PlayItem?.Name;
             NowPlayingArtists = item?.PlayItem?.ArtistString;
-            PlayStateIcon.Glyph =
-                HyPlayList.Player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing
-                    ? "\uF8AE" :
-                    "\uF5B0";
+            PlayStateIcon.Glyph = HyPlayList.CanPause ? "\uF8AE" : "\uF5B0";
+            if (HyPlayList.Player.Source == null) LyricText = "";
         });
-        if (item.ItemType is not HyPlayItemType.Local or HyPlayItemType.LocalProgressive)
-        {
-            var isLiked = Common.LikedSongs.Contains(HyPlayList.NowPlayingItem.PlayItem.Id);
-            _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
-            {
-                IconLiked.Foreground = isLiked
-                    ? new SolidColorBrush(Colors.Red)
-                    : Application.Current.Resources["TextFillColorPrimaryBrush"] as Brush;
-                IconLiked.Glyph = isLiked
-                    ? "\uE00B"
-                    : "\uE006";
-                TotalProgress = item?.PlayItem?.LengthInMilliseconds ?? 0;
-            });
-        }
+        HyPlayList_OnSongLikeStatusChange(false);
     }
     public void RefreshWordColor(TimeSpan position)
     {
@@ -291,10 +253,13 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
 
         _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
         {
-            LyricControl.CurrentTime = HyPlayList.Player.PlaybackSession.Position - HyPlayList.LyricInfo.Lyrics[HyPlayList.LyricPos].LyricLine.StartTime;
+            var lines = HyPlayList.LyricInfo.Lyrics;
+            var index = HyPlayList.LyricPos;
+            if (disposedValue || index < 0 || index >= lines.Count || !(Lrc?.LyricLine is KaraokeLyricsLine)) return;
+            LyricControl.CurrentTime = HyPlayList.Player.PlaybackSession.Position - lines[index].LyricLine.StartTime;
             var playedWords =
                 ((KaraokeLyricsLine)Lrc.LyricLine).WordInfos.Where(word => word.StartTime <= position).ToList();
-            var playedBlocks = WordTextBlocks.GetRange(0, playedWords.Count).ToList();
+            var playedBlocks = WordTextBlocks.Take(playedWords.Count).ToList();
             if (playedBlocks.Count <= 0) return;
             var playingBlock = playedBlocks.Last();
             var storyboard = BlockToAnimation[playingBlock];
@@ -323,7 +288,7 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
 
     private async void ChangePlayState(object sender, RoutedEventArgs e)
     {
-        if (HyPlayList.IsPlaying) await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PauseFadeOut);
+        if (HyPlayList.CanPause) await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PauseFadeOut);
         else await HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PlayFadeIn);
         PlayStateIcon.Glyph = HyPlayList.IsPlaying ? "\uF8AE" : "\uF5B0";
     }
@@ -369,9 +334,9 @@ public sealed partial class CompactPlayerPage : Page, IDisposable
             if (disposing)
             {
             }
-            HyPlayList.OnPlayPositionChange -=
-            position => _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () => NowProgress = position.TotalMilliseconds);
+            HyPlayList.OnPlayPositionChange -= HyPlayList_OnPlayPositionChange;
             HyPlayList.OnPlayItemChange -= OnChangePlayItem;
+            HyPlayList.OnSelectionPreview -= OnChangePlayItem;
             HyPlayList.OnSongCoverChanged -= HyPlayList_OnSongCoverChanged;
             HyPlayList.OnLyricChange -= OnLyricChanged;
             HyPlayList.OnSongLikeStatusChange -= HyPlayList_OnSongLikeStatusChange;

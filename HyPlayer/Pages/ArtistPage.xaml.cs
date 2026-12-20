@@ -32,12 +32,11 @@ public sealed partial class ArtistPage : Page, IDisposable
     private readonly ObservableCollection<NCSong> allSongs = new();
     private readonly ObservableCollection<NCSong> hotSongs = new();
     private NCArtist artist;
-    private int page;
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-    private CancellationToken _cancellationToken;
-    private Task _hotSongsLoaderTask;
-    private Task _albumLoaderTask;
-    private Task _songsLoaderTask;
+    private int _songOffset;
+    private int _albumPage = -1;
+    private bool _loadingHot, _loadingSongs, _loadingAlbums;
+    private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
     private bool disposedValue = false;
 
     public ArtistPage()
@@ -56,8 +55,11 @@ public sealed partial class ArtistPage : Page, IDisposable
         base.OnNavigatedTo(e);
         try
         {
+            var id = e.Parameter is NCArtist source ? source.id : e.Parameter as string;
+            if (!MusicAtlasId.IsValid(id)) return;
             var res = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistDetailApi,
-                new ArtistDetailRequest() { ArtistId = (string)e.Parameter });
+                new ArtistDetailRequest { ArtistId = id }, _cancellationToken);
+            _cancellationToken.ThrowIfCancellationRequested();
             if (res.IsError)
             {
                 if (res.Error.ErrorCode.ToString() == "404")
@@ -75,18 +77,13 @@ public sealed partial class ArtistPage : Page, IDisposable
                     return;
                 }
             }
-            artist = res.Value?.Artist.MapToNcArtist();
-            if (res.Value?.Artist?.PicUrl?.StartsWith("http") is true)
-            {
-                if (Common.Setting.noImage)
-                {
-                    ImageRect.ImageSource = ImageRect1.ImageSource = null;
-                }
-                BitmapImage image = new BitmapImage();
-                ImageRect.ImageSource = ImageRect1.ImageSource = image;
-                image.UriSource = new Uri(res.Value.Artist.PicUrl + "?param=" +
-                                                  StaticSource.PICSIZE_ARTIST_DETAIL_COVER);
-            }
+            if (res.Value?.Artist?.Id != id) throw new InvalidOperationException("无法确认歌手资料。");
+            artist = res.Value.Artist.MapToNcArtist();
+            if (!Common.Setting.noImage && Uri.TryCreate(res.Value.Artist.PicUrl + "?param=" +
+                StaticSource.PICSIZE_ARTIST_DETAIL_COVER, UriKind.Absolute, out var cover) &&
+                (cover.Scheme == "https" || cover.Scheme == "http"))
+                ImageRect.ImageSource = ImageRect1.ImageSource = new BitmapImage(cover);
+            else ImageRect.ImageSource = ImageRect1.ImageSource = null;
             TextBoxArtistName.Text = res.Value?.Artist?.Name ?? "未知歌手";
             if (res.Value?.Artist?.TransNames != null)
                 TextboxArtistNameTranslated.Text =
@@ -99,229 +96,151 @@ public sealed partial class ArtistPage : Page, IDisposable
                                  res.Value.Artist.MvSize;
             HotSongContainer.ListSource = "sh" + artist.id;
             AllSongContainer.ListSource = "content";
-            _hotSongsLoaderTask = LoadHotSongs();
-            _songsLoaderTask = LoadSongs();
-            _albumLoaderTask = LoadAlbum();
+            await Task.WhenAll(LoadHotSongs(), LoadSongs(), LoadAlbum(0));
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (!disposedValue && !_cancellationToken.IsCancellationRequested)
+                Common.AddToTeachingTipLists("暂时无法取得歌手资料，请稍后重试。");
         }
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        if (_albumLoaderTask != null && !_albumLoaderTask.IsCompleted)
-        {
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _albumLoaderTask;
-            }
-            catch
-            {
-            }
-        }
-        if (_songsLoaderTask != null && !_songsLoaderTask.IsCompleted)
-        {
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _songsLoaderTask;
-            }
-            catch
-            {
-            }
-        }
-        if (_hotSongsLoaderTask != null && !_hotSongsLoaderTask.IsCompleted)
-        {
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _hotSongsLoaderTask;
-            }
-            catch
-            {
-            }
-        }
+        Dispose();
     }
 
     private async Task LoadHotSongs()
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        _cancellationToken.ThrowIfCancellationRequested();
+        if (disposedValue || _loadingHot || artist == null) return;
+        _loadingHot = true;
+        RetryHotSongs.Visibility = Visibility.Collapsed;
         try
         {
-            var j1 = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistTopSongApi,
-                new ArtistTopSongRequest() { ArtistId = artist.id });
-
+            var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistTopSongApi,
+                new ArtistTopSongRequest { ArtistId = artist.id }, _cancellationToken);
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (response.IsError || response.Value?.Songs == null) throw new InvalidOperationException();
+            var ids = PlaybackCatalog.Directory(response.Value.Songs.Select(song => song?.Id));
+            if (ids.Count == 0) return;
+            var detail = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongDetailApi,
+                new SongDetailRequest { IdList = ids }, _cancellationToken);
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (detail.IsError || detail.Value?.Songs == null) throw new InvalidOperationException();
+            var tracks = HyPlayList.AlignPlaylistPage(ids, detail.Value, 0);
             hotSongs.Clear();
-            var idx = 0;
-            var json = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongDetailApi,
-                new SongDetailRequest() { IdList = j1.Value.Songs.Select(t => t.Id).ToList() });
-            if (json.IsError)
-            {
-                Common.AddToTeachingTipLists("获取歌手热门歌曲失败", json.Error.Message);
-                return;
-            }
-            foreach (var item in json.Value.Songs)
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var ncSong = item.MapToNcSong();
-                ncSong.IsAvailable =
-                    json.Value.Privileges[idx].St == 0;
-                ncSong.Order = idx++;
-                hotSongs.Add(ncSong);
-            }
+            foreach (var song in tracks) hotSongs.Add(song);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (!disposedValue && !_cancellationToken.IsCancellationRequested)
+                RetryHotSongs.Visibility = Visibility.Visible;
         }
+        finally { _loadingHot = false; }
     }
 
     private async Task LoadSongs()
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        _cancellationToken.ThrowIfCancellationRequested();
+        if (disposedValue || _loadingSongs || artist == null) return;
+        _loadingSongs = true;
+        MoreSongs.IsEnabled = false;
+        MoreSongs.Content = "加载中";
         try
         {
-            var j1 = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistSongsApi, new ArtistSongsRequest() { ArtistId = artist.id, Limit = 50, Offset = page * 50 });
-            var idx = 0;
-            if (j1.IsError)
+            var page = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistSongsApi,
+                new ArtistSongsRequest { ArtistId = artist.id, Limit = 50, Offset = _songOffset }, _cancellationToken);
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (page.IsError || page.Value?.Songs == null) throw new InvalidOperationException();
+            var raw = page.Value.Songs;
+            var ids = PlaybackCatalog.Directory(raw.Select(row => row?.Id)).Except(allSongs.Select(row => row.sid)).ToList();
+            if (ids.Count == 0 && page.Value.HasMore) throw new InvalidOperationException();
+            if (ids.Count > 0)
             {
-                Common.AddToTeachingTipLists("获取歌手热门歌曲失败", j1.Error.Message);
+                var detail = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongDetailApi,
+                    new SongDetailRequest { IdList = ids }, _cancellationToken);
+                _cancellationToken.ThrowIfCancellationRequested();
+                if (detail.IsError || detail.Value?.Songs == null) throw new InvalidOperationException();
+                var tracks = HyPlayList.AlignPlaylistPage(ids, detail.Value, allSongs.Count);
+                foreach (var song in tracks) allSongs.Add(song);
             }
-            try
-            {
-                var json = await Common.NeteaseAPI.RequestAsync(NeteaseApis.SongDetailApi,
-                    new SongDetailRequest() { IdList = j1.Value.Songs.Select(t => t.Id).ToList() });
-                if (json.IsError)
-                {
-                    Common.AddToTeachingTipLists("获取歌手热门歌曲失败", json.Error.Message);
-                    return;
-                }
-                foreach (var item in json.Value.Songs)
-                {
-                    _cancellationToken.ThrowIfCancellationRequested();
-                    var ncSong = item.MapToNcSong();
-                    ncSong.IsAvailable =
-                        json.Value.Privileges[idx].St == 0;
-                    ncSong.Order = page * 50 + idx++;
-                    allSongs.Add(ncSong);
-                }
-                SongHasMore = j1.Value.HasMore;
-            }
-            catch (Exception ex)
-            {
-                if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                    Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-            }
+            _songOffset += raw.Length;
+            SongHasMore = page.Value.HasMore;
+            MoreSongs.Content = "加载更多";
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (disposedValue || _cancellationToken.IsCancellationRequested) return;
+            SongHasMore = true;
+            MoreSongs.Content = "重试本页";
+        }
+        finally
+        {
+            _loadingSongs = false;
+            if (!disposedValue) MoreSongs.IsEnabled = true;
         }
     }
 
-    private void ButtonPlayAll_OnClick(object sender, RoutedEventArgs e)
+    private async Task LoadAlbum(int page)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        try
-        {
-            HyPlayList.AppendNcSongs(hotSongs);
-            HyPlayList.SongMoveTo(0);
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
-    }
-
-    private void NextPage_Click(object sender, RoutedEventArgs e)
-    {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        page++;
-        if (mp.SelectedIndex == 1)
-            _songsLoaderTask = LoadSongs();
-        else if (mp.SelectedIndex == 2)
-            _albumLoaderTask = LoadAlbum();
-    }
-
-    private async Task LoadAlbum()
-    {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
+        if (disposedValue || _loadingAlbums || page < 0 || artist == null) return;
+        _loadingAlbums = true;
+        PrevPage.IsEnabled = NextPage.IsEnabled = false;
         try
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            var j1 = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistAlbumsApi, new ArtistAlbumsRequest() { ArtistId = artist.id, Limit = 50, Start = page * 50 }, _cancellationToken);
-            if (j1.IsError)
-            {
-                Common.AddToTeachingTipLists("获取歌手专辑失败", j1.Error.Message);
-                return;
-            }
-            AlbumContainer.ListItems.Clear();
-            var i = 0;
-            foreach (var album in j1.Value?.Albums ?? [])
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                AlbumContainer.ListItems.Add(new SimpleListItem
+            var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.ArtistAlbumsApi,
+                new ArtistAlbumsRequest { ArtistId = artist.id, Limit = 50, Start = page * 50 }, _cancellationToken);
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (response.IsError || response.Value?.Albums == null) throw new InvalidOperationException();
+            var items = response.Value.Albums.Where(album => MusicAtlasId.IsValid(album?.Id))
+                .Select((album, index) => new SimpleListItem
                 {
                     Title = album.Name,
-                    LineOne = string.Join("/", album.Artists?.Select(t => t.Name)),
-                    LineTwo = album.Alias != null
-                        ? string.Join(" / ", album.Alias)
-                        : "",
+                    LineOne = string.Join("/", album.Artists?.Where(t => t != null).Select(t => t.Name) ?? Array.Empty<string>()),
+                    LineTwo = string.Join(" / ", album.Alias ?? []),
                     LineThree = album.Paid ? "付费专辑" : "",
                     ResourceId = "al" + album.Id,
                     CoverLink = album.PictureUrl,
-                    Order = page * 50 + i++,
+                    Order = page * 50 + index,
                     CanPlay = true
-                });
-            }
-            if (j1.Value.HasMore)
-                NextPage.Visibility = Visibility.Visible;
-            else
-                NextPage.Visibility = Visibility.Collapsed;
-            if (page > 0)
-                PrevPage.Visibility = Visibility.Visible;
-            else
-                PrevPage.Visibility = Visibility.Collapsed;
+                }).ToList();
+            if ((page > 0 || response.Value.HasMore) && items.Count == 0) throw new InvalidOperationException();
+            AlbumContainer.ListItems = new ObservableCollection<SimpleListItem>(items);
+            _albumPage = page;
+            NextPage.Content = "下一页";
+            NextPage.Visibility = response.Value.HasMore ? Visibility.Visible : Visibility.Collapsed;
+            PrevPage.Visibility = page > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (disposedValue || _cancellationToken.IsCancellationRequested) return;
+            if (_albumPage < 0)
+            {
+                NextPage.Visibility = Visibility.Visible;
+                NextPage.Content = "重试加载专辑";
+            }
+            Common.AddToTeachingTipLists("专辑页面未能加载，请重试。");
+        }
+        finally
+        {
+            _loadingAlbums = false;
+            if (!disposedValue) PrevPage.IsEnabled = NextPage.IsEnabled = true;
         }
     }
 
-
-    private void PrevPage_Click(object sender, RoutedEventArgs e)
-    {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        page--;
-        if (mp.SelectedIndex == 1)
-            _songsLoaderTask = LoadSongs();
-        else if (mp.SelectedIndex == 2)
-            _albumLoaderTask = LoadAlbum();
-    }
-
-    private void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        page = 0;
-    }
+    private async void RetryHotSongs_Click(object sender, RoutedEventArgs e) => await LoadHotSongs();
+    private async void MoreSongs_Click(object sender, RoutedEventArgs e) => await LoadSongs();
+    private async void NextPage_Click(object sender, RoutedEventArgs e) => await LoadAlbum(_albumPage + 1);
+    private async void PrevPage_Click(object sender, RoutedEventArgs e) => await LoadAlbum(_albumPage - 1);
 
     private void PivotView_HeaderScrollProgressChanged(object sender, EventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(ArtistPage));
-        GridPersonalInformation.Opacity = 1 - PivotView.HeaderScrollProgress * 1.4;
-        RectangleImageBack.Opacity = 1 - PivotView.HeaderScrollProgress * 1.1;
-        RectangleImageBackAcrylic.Opacity = 1 - PivotView.HeaderScrollProgress * 1.1;
-        TextBlockDesc.Opacity = 1 - PivotView.HeaderScrollProgress * 0.8;
+        if (disposedValue) return;
+        var progress = Math.Min(1, Math.Max(0, PivotView.HeaderScrollProgress));
+        GridPersonalInformation.Opacity = Math.Max(0, 1 - progress * 1.4);
+        RectangleImageBack.Opacity = RectangleImageBackAcrylic.Opacity = Math.Max(0, 1 - progress * 1.1);
+        TextBlockDesc.Opacity = 1 - progress * 0.8;
 
         UserScale.ScaleX = 1 - PivotView.HeaderScrollProgress * 0.8;
         UserScale.ScaleY = 1 - PivotView.HeaderScrollProgress * 0.8;
@@ -331,33 +250,16 @@ public sealed partial class ArtistPage : Page, IDisposable
         DescScale.ScaleY = 1 - PivotView.HeaderScrollProgress * 0.4;
     }
 
-    private void Dispose(bool disposing)
-    {
-        if (!disposedValue)
-        {
-            if (disposing)
-            {
-                allSongs.Clear();
-                hotSongs.Clear();
-                AllSongContainer.Dispose();
-                HotSongContainer.Dispose();
-                _cancellationTokenSource.Dispose();
-                artist = null;
-            }
-
-            disposedValue = true;
-        }
-    }
-
-    ~ArtistPage()
-    {
-        Dispose(disposing: false);
-    }
-
     public void Dispose()
     {
-        // 不要更改此代码。请将清理代码放入“Dispose(bool disposing)”方法中
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
+        if (disposedValue) return;
+        disposedValue = true;
+        _cancellationTokenSource.Cancel();
+        AllSongContainer.Dispose();
+        HotSongContainer.Dispose();
+        allSongs.Clear();
+        hotSongs.Clear();
+        AlbumContainer.ListItems?.Clear();
+        _cancellationTokenSource.Dispose();
     }
 }

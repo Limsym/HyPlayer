@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackOrder.cs" Link="PlaybackOrder.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackRequests.cs" Link="PlaybackRequests.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackCache.cs" Link="PlaybackCache.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackMedia.cs" Link="PlaybackMedia.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackFade.cs" Link="PlaybackFade.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackControls.cs" Link="PlaybackControls.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackLikes.cs" Link="PlaybackLikes.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackCatalog.cs" Link="PlaybackCatalog.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackFeed.cs" Link="PlaybackFeed.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaylistDirectory.cs" Link="PlaylistDirectory.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/LocalAudioCatalog.cs" Link="LocalAudioCatalog.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackFilter.cs" Link="PlaybackFilter.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackTimeline.cs" Link="PlaybackTimeline.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackHistory.cs" Link="PlaybackHistory.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/QueueEdit.cs" Link="QueueEdit.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackJournal.cs" Link="PlaybackJournal.cs" />
+    <Compile Include="../../HyPlayer/HyPlayControl/PlaybackQueueSnapshot.cs" Link="PlaybackQueueSnapshot.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasIndex.cs" Link="MusicAtlasIndex.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasPlaylistCache.cs" Link="MusicAtlasPlaylistCache.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasGenres.cs" Link="MusicAtlasGenres.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasDocument.cs" Link="MusicAtlasDocument.cs" />
+    <Compile Include="../../HyPlayer/Pages/PlaylistAddress.cs" Link="PlaylistAddress.cs" />
+    <Compile Include="../../HyPlayer/Pages/AccountSession.cs" Link="AccountSession.cs" />
+    <Compile Include="../../HyPlayer/Pages/SearchCursor.cs" Link="SearchCursor.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasSnapshot.cs" Link="MusicAtlasSnapshot.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasTrack.cs" Link="MusicAtlasTrack.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasFiles.cs" Link="MusicAtlasFiles.cs" />
+    <Compile Include="../../HyPlayer/Pages/MusicAtlasStore.cs" Link="MusicAtlasStore.cs" />
+    <None Include="../../MusicAtlasData/classifications.json" Link="classifications.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

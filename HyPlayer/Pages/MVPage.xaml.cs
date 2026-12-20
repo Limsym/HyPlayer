@@ -59,7 +59,7 @@ public sealed partial class MVPage : Page, IDisposable
 
     private void LoadThings()
     {
-        HyPlayList.Player.Pause();
+        HyPlayList.PauseNow();
         _videoLoaderTask = LoadVideo();
         _videoInfoLoaderTask = LoadVideoInfo();
         LoadComment();

@@ -73,8 +73,10 @@
                                 Content="添加全部"
                                 Style="{StaticResource ButtonRevealStyle}" />
                             <Button
+                                x:Name="RadioSort"
                                 Click="Button_Click"
-                                Content="排序"
+                                Content="最新在前"
+                                ToolTipService.ToolTip="切换节目顺序"
                                 Style="{StaticResource ButtonRevealStyle}" />
                         </StackPanel>
                         <controls1:SelectableTextBox

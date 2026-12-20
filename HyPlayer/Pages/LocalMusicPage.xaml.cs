@@ -3,7 +3,6 @@
 using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -28,20 +27,51 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged, IDisp
 {
     private static readonly string[] supportedFormats = { ".flac", ".mp3", ".ncm", ".ape", ".m4a", ".wav" };
     private readonly ObservableCollection<HyPlayItem> localHyItems = new();
-    private string _notificationText;
+    private readonly PlaybackFilter<HyPlayItem> _filter = new(Matches);
+    private ObservableCollection<HyPlayItem> VisibleItems => _filter.Rows;
+    private string _notificationText = "扫描音乐文件夹，或手动选择要播放的文件。";
+    private int _filterVersion;
+    private bool _uploading;
     private Task CurrentFileScanTask;
-    private CancellationTokenSource cancellationTokenSource = new();
-    private CancellationToken _cancellationToken;
+    private CancellationTokenSource _scan;
     private bool disposedValue = false;
 
     public LocalMusicPage()
     {
         InitializeComponent();
-        _cancellationToken = cancellationTokenSource.Token;
+        _filter.Bind(localHyItems);
     }
+
+    private static bool Matches(HyPlayItem row, string term)
+    {
+        bool Contains(string value) => value?.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0;
+        var item = row?.PlayItem;
+        return item != null && (Contains(item.Name) || Contains(item.ArtistString) || Contains(item.Album?.name));
+    }
+
+    private async void Filter_Changed(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        var version = ++_filterVersion;
+        await Task.Delay(150);
+        if (!disposedValue && version == _filterVersion) ApplyFilter();
+    }
+
+    private void Filter_Submit(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (!disposedValue) ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        ++_filterVersion;
+        _filter.Submit(LocalFilter.Text);
+        Playall.Content = _filter.Query.Length == 0 ? "播放全部" : "播放筛选";
+        OnPropertyChanged(nameof(NotificationText));
+    }
+
     public string NotificationText
     {
-        get => _notificationText;
+        get => _filter.Query.Length == 0 ? _notificationText : $"匹配 {VisibleItems.Count} 首  ·  {_notificationText}";
         set
         {
             _notificationText = value;
@@ -51,22 +81,9 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged, IDisp
 
     public event PropertyChangedEventHandler PropertyChanged;
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        if (CurrentFileScanTask != null && CurrentFileScanTask.IsCompleted == false)
-        {
-            try
-            {
-                NotificationText = "正在等待本地扫描进程结束...";
-                cancellationTokenSource.Cancel();
-                await CurrentFileScanTask;
-            }
-            catch
-            {
-                CurrentFileScanTask = null;
-            }
-        }
         Dispose();
     }
 
@@ -74,114 +91,144 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged, IDisp
     {
         base.OnNavigatedTo(e);
         DownloadPageFrame.Navigate(typeof(DownloadPage));
+        if (e.Parameter as string == "library") LibraryTabs.SelectedIndex = 1;
     }
 
     private void Playall_Click(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(LocalMusicPage));
-        HyPlayList.RemoveAllSong();
-        HyPlayList.List.AddRange(localHyItems);
-        HyPlayList.SongMoveTo(0);
+        if (disposedValue) return;
+        ApplyFilter();
+        if (VisibleItems.Count == 0)
+        {
+            Common.AddToTeachingTipLists(localHyItems.Count == 0
+                ? "请先扫描本地歌曲或手动添加音频。" : "没有匹配的本地歌曲，请更换关键词。");
+            return;
+        }
+        HyPlayList.PlayLocalRows(VisibleItems, 0);
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        if (CurrentFileScanTask == null || CurrentFileScanTask.IsCompleted == true) CurrentFileScanTask = LoadLocalMusic();
+        if (disposedValue) return;
+        if (CurrentFileScanTask != null && !CurrentFileScanTask.IsCompleted)
+        {
+            NotificationText = "正在停止扫描…";
+            _scan?.Cancel();
+            return;
+        }
+        CurrentFileScanTask = LoadLocalMusic();
     }
 
     private async Task LoadLocalMusic()
     {
-        ListBoxLocalMusicContainer.SelectionChanged -= ListBoxLocalMusicContainer_SelectionChanged;
-        NotificationText = "正在扫描...";
-        localHyItems.Clear();
-        var folder = !string.IsNullOrEmpty(Common.Setting.searchingDir)
-            ? await StorageFolder.GetFolderFromPathAsync(Common.Setting.searchingDir)
-            : KnownFolders.MusicLibrary;
-        // Use Query to boost? maybe?
+        using var scan = new CancellationTokenSource();
+        _scan = scan;
+        var token = scan.Token;
+        var received = 0;
+        NotificationText = "正在扫描本地文件…";
+        Refresh.Content = "停止扫描";
         FileLoadingIndicateRing.Visibility = Visibility.Visible;
         FileLoadingIndicateRing.IsActive = true;
-        var queryOptions = new QueryOptions(CommonFileQuery.DefaultQuery, supportedFormats);
-        queryOptions.FolderDepth = FolderDepth.Deep;
-        var files = await folder.CreateFileQueryWithOptions(queryOptions).GetFilesAsync();
-
-        if (!Common.Setting.localProgressiveLoad)
+        try
         {
-            foreach (var storageFile in files)
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                try
+            var progressive = Common.Setting.localProgressiveLoad;
+            var directory = Common.Setting.searchingDir;
+            var folder = string.IsNullOrWhiteSpace(directory) ? KnownFolders.MusicLibrary :
+                await StorageFolder.GetFolderFromPathAsync(directory).AsTask(token);
+            token.ThrowIfCancellationRequested();
+            var query = folder.CreateFileQueryWithOptions(new QueryOptions(CommonFileQuery.DefaultQuery, supportedFormats)
+                { FolderDepth = FolderDepth.Deep });
+            var skipped = await LocalAudioCatalog.ScanAsync(
+                async (offset, count, ct) => await query.GetFilesAsync(offset, count).AsTask(ct),
+                (file, ct) => progressive ? Task.FromResult(Placeholder(file)) : HyPlayList.LoadStorageFile(file, false, ct),
+                row =>
                 {
-                    var item = await HyPlayList.LoadStorageFile(storageFile);
-                    localHyItems.Add(item);
-                }
-                catch
-                {
-                    //ignore
-                }
-            }
-
+                    if (disposedValue || token.IsCancellationRequested) return;
+                    if (received++ == 0) localHyItems.Clear();
+                    localHyItems.Add(row);
+                    if (received == 1 || received % 32 == 0) NotificationText = $"已找到 {received} 首";
+                }, token);
+            token.ThrowIfCancellationRequested();
+            if (received == 0 && skipped == 0) localHyItems.Clear();
+            NotificationText = skipped == 0 ? $"共 {received} 首" : $"已加载 {received} 首，跳过 {skipped} 个文件";
         }
-        else
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            var undeterminedAlbum = new NCAlbum
+            if (!disposedValue) NotificationText = $"已停止，保留 {localHyItems.Count} 首";
+        }
+        catch (Exception)
+        {
+            if (!disposedValue) NotificationText = "扫描未完成，请检查文件夹权限后重试。";
+        }
+        finally
+        {
+            if (ReferenceEquals(scan, _scan)) _scan = null;
+            if (!disposedValue)
             {
-                AlbumType = HyPlayItemType.LocalProgressive,
-                name = "未知专辑 - 播放后加载"
-            };
-            var undeterminedArtistList = new List<NCArtist>
-            {
-                new()
-                {
-                    name = "未知歌手 - 播放后加载",
-                    Type = HyPlayItemType.LocalProgressive
-                }
-            };
-            foreach (var storageFile in files)
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var item = new HyPlayItem
-                {
-                    ItemType = HyPlayItemType.LocalProgressive,
-                    PlayItem = new PlayItem
-                    {
-                        Album = undeterminedAlbum,
-                        Artist = undeterminedArtistList,
-                        Bitrate = 0,
-                        DontSetLocalStorageFile = storageFile,
-                        IsLocalFile = true,
-                        LengthInMilliseconds = 0,
-                        Name = storageFile.Name,
-                        CDName = "01",
-                        Size = null,
-                        SubExt = storageFile.FileType,
-                        TrackId = 0,
-                        InfoTag = "本地歌曲",
-                        Type = HyPlayItemType.LocalProgressive,
-                        Url = storageFile.Path
-                    }
-                };
-                localHyItems.Add(item);
+                Refresh.Content = "重新扫描";
+                FileLoadingIndicateRing.IsActive = false;
+                FileLoadingIndicateRing.Visibility = Visibility.Collapsed;
             }
         }
-        NotificationText = "扫描完成, 共 " + files.Count + " 首音乐";
-        FileLoadingIndicateRing.IsActive = false;
-        FileLoadingIndicateRing.Visibility = Visibility.Collapsed;
-        ListBoxLocalMusicContainer.SelectionChanged += ListBoxLocalMusicContainer_SelectionChanged;
     }
 
-
-    private void ListBoxLocalMusicContainer_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private static HyPlayItem Placeholder(StorageFile file) => new()
     {
-        if (ListBoxLocalMusicContainer.SelectedIndex == -1) return;
-        HyPlayList.RemoveAllSong();
-        HyPlayList.List.AddRange(localHyItems);
-        HyPlayList.SongMoveTo(ListBoxLocalMusicContainer.SelectedIndex);
+        ItemType = HyPlayItemType.LocalProgressive,
+        PlayItem = new PlayItem
+        {
+            Album = new NCAlbum { AlbumType = HyPlayItemType.LocalProgressive, name = "播放时载入专辑" },
+            Artist = [new NCArtist { name = "播放时载入歌手", Type = HyPlayItemType.LocalProgressive }],
+            DontSetLocalStorageFile = file,
+            IsLocalFile = true,
+            Name = file.DisplayName,
+            CDName = "01",
+            SubExt = file.FileType,
+            InfoTag = "本地歌曲",
+            Type = HyPlayItemType.LocalProgressive,
+            Url = file.Path
+        }
+    };
+
+    private void LocalMusic_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (disposedValue || e.ClickedItem is not HyPlayItem row) return;
+        ApplyFilter();
+        var index = VisibleItems.IndexOf(row);
+        if (index >= 0) HyPlayList.PlayLocalRows(VisibleItems, index);
     }
 
     private async void UploadCloud_Click(object sender, RoutedEventArgs e)
     {
-        var sf = await StorageFile.GetFileFromPathAsync((sender as Button).Tag as string);
-        await CloudUpload.UploadMusic(sf);
+        if (_uploading || disposedValue || (sender as Button)?.Tag is not PlayItem song) return;
+        if (Common.PlaybackOwner == "guest")
+        {
+            Common.AddToTeachingTipLists("请先登录，再上传到自己的音乐云盘。");
+            return;
+        }
+        var session = Common.AccountVersion;
+        _uploading = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                Title = "上传到音乐云盘",
+                Content = $"将《{song.Name}》上传到当前账号的网易云音乐云盘？",
+                PrimaryButtonText = "上传",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary ||
+                disposedValue || session != Common.AccountVersion) return;
+            var file = song.DontSetLocalStorageFile ?? await StorageFile.GetFileFromPathAsync(song.Url);
+            if (!disposedValue && session == Common.AccountVersion) await CloudUpload.UploadMusic(file);
+        }
+        catch (Exception)
+        {
+            if (!disposedValue && session == Common.AccountVersion)
+                Common.AddToTeachingTipLists("无法完成上传，请检查文件权限和网络连接。");
+        }
+        finally { _uploading = false; }
     }
 
     private void Add_Local(object sender, RoutedEventArgs e)
@@ -194,30 +241,13 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged, IDisp
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
-    private void Dispose(bool disposing)
-    {
-        if (!disposedValue)
-        {
-            if (disposing)
-            {
-                CurrentFileScanTask = null;
-                cancellationTokenSource.Dispose();
-                NotificationText = null;
-                localHyItems.Clear();
-            }
-            ListBoxLocalMusicContainer.SelectionChanged -= ListBoxLocalMusicContainer_SelectionChanged;
-            disposedValue = true;
-        }
-    }
-
-    ~LocalMusicPage()
-    {
-        Dispose(disposing: false);
-    }
-
     public void Dispose()
     {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
+        if (disposedValue) return;
+        disposedValue = true;
+        _scan?.Cancel();
+        _filter.Dispose();
+        CurrentFileScanTask = null;
+        localHyItems.Clear();
     }
 }

@@ -5,7 +5,6 @@
     xmlns:controls="using:Microsoft.UI.Xaml.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:hycontrol="using:HyPlayer.Controls"
-    xmlns:hyplayer="using:HyPlayer"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
@@ -23,28 +22,26 @@
             CharacterSpacing="90"
             FontSize="40"
             FontWeight="Bold"
-            Text="搜索歌曲" />
+            Text="搜索" />
         <StackPanel
             Grid.Row="1"
             Orientation="Vertical"
             Spacing="10">
             <AutoSuggestBox
                 x:Name="SearchKeywordBox"
-                AutomationProperties.Name="Search"
+                AutomationProperties.Name="搜索关键词"
                 LostFocus="SearchKeywordBox_LostFocus"
-                PlaceholderText="搜索歌曲......"
+                PlaceholderText="输入歌名、歌手或歌词"
                 QueryIcon="Find"
                 QuerySubmitted="SearchKeywordBox_QuerySubmitted"
                 SuggestionChosen="SearchKeywordBox_OnSuggestionChosen"
                 Tag="PageSearch"
-                Text="{x:Bind searchText, Mode=TwoWay}"
                 TextChanged="SearchKeywordBox_TextChanged" />
 
             <ComboBox
                 x:Name="HistoryComboBox"
                 Margin="15,0,15,5"
                 HorizontalAlignment="Stretch"
-                ItemsSource="{x:Bind hyplayer:HistoryManagement.GetSearchHistory()}"
                 PlaceholderText="展开搜索历史"
                 SelectionChanged="HistoryComboBox_SelectionChanged" />
         </StackPanel>
@@ -70,7 +67,7 @@
             </NavigationView.MenuItems>
             <Grid>
                 <Grid Margin="0,-30,0,0" VerticalAlignment="Stretch">
-                    <hycontrol:SimpleLinerList x:Name="SearchResultContainer" Margin="0,30,0,0">
+                    <hycontrol:SimpleLinerList x:Name="SearchResultContainer" Visibility="Collapsed" Margin="0,30,0,0">
                         <hycontrol:SimpleLinerList.Footer>
                             <StackPanel
                                 HorizontalAlignment="Center"
@@ -82,7 +79,7 @@
                                     Style="{StaticResource ButtonRevealStyle}"
                                     Visibility="{x:Bind HasPreviousPage, Mode=OneWay}" />
                                 <Button
-                                    Click="NextPage_OnClickPage_OnClick"
+                                    Click="NextPage_OnClick"
                                     Content="下一页"
                                     Style="{StaticResource ButtonRevealStyle}"
                                     Visibility="{x:Bind HasNextPage, Mode=OneWay}" />
@@ -104,19 +101,34 @@
                                     Style="{StaticResource ButtonRevealStyle}"
                                     Visibility="{x:Bind HasPreviousPage, Mode=OneWay}" />
                                 <Button
-                                    Click="NextPage_OnClickPage_OnClick"
+                                    Click="NextPage_OnClick"
                                     Content="下一页"
                                     Style="{StaticResource ButtonRevealStyle}"
                                     Visibility="{x:Bind HasNextPage, Mode=OneWay}" />
                             </StackPanel>
                         </hycontrol:SongsList.Footer>
                     </hycontrol:SongsList>
-                    <TextBlock
-                        x:Name="TBNoRes"
-                        Margin="0,100,0,0"
+                    <ProgressBar
+                        x:Name="SearchProgress"
+                        Margin="0,32,0,0"
+                        VerticalAlignment="Top"
+                        IsHitTestVisible="False"
+                        Visibility="Collapsed" />
+                    <StackPanel
+                        x:Name="SearchNotice"
+                        Margin="0,60,0,100"
                         HorizontalAlignment="Center"
-                        FontSize=" 18"
-                        Text="没有搜索到相关内容" />
+                        VerticalAlignment="Center"
+                        Spacing="12"
+                        Visibility="Collapsed">
+                        <TextBlock x:Name="NoticeText" TextWrapping="Wrap" />
+                        <Button
+                            x:Name="RetrySearch"
+                            HorizontalAlignment="Center"
+                            Click="RetrySearch_Click"
+                            Content="重试"
+                            Visibility="Collapsed" />
+                    </StackPanel>
                 </Grid>
             </Grid>
         </NavigationView>

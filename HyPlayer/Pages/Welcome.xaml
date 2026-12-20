@@ -2,40 +2,53 @@
     x:Class="HyPlayer.Pages.Welcome"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:controls="using:HyPlayer.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
-    <Grid>
-        <StackPanel
-            Margin="0,0,0,64"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Orientation="Horizontal"
-            Spacing="18">
-            <controls:ImageEx
-                x:Name="ImageE"
-                Width="128"
-                Height="128"
-                Source="Assets/icon.png" />
-            <StackPanel VerticalAlignment="Center" Spacing="8">
-                <TextBlock
-                    x:Name="TBHINT"
-                    Style="{StaticResource TitleTextBlockStyle}"
-                    Text="欢迎使用 HyPlayer!" />
-                <TextBlock
-                    FontSize="18"
-                    Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
-                    Text="推荐您在登录后进入设置进行个性化" />
-                <Button x:Name="LoginBtn" Click="LoginBtn_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE0AD;" />
-                        <TextBlock Text="登录" />
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Padding="28,36,28,148">
+            <StackPanel
+                MaxWidth="560"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
+                Spacing="24">
+                <StackPanel Orientation="Horizontal" Spacing="14">
+                    <Image
+                        Width="60"
+                        Height="60"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Source="ms-appx:///Assets/icon.png" />
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                        <TextBlock FontSize="28" FontWeight="SemiBold" Text="HyPlayer" />
+                        <TextBlock
+                            Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                            Text="音乐地图" />
                     </StackPanel>
-                </Button>
+                </StackPanel>
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        Style="{StaticResource TitleTextBlockStyle}"
+                        Text="从一张歌单开始"
+                        TextWrapping="Wrap" />
+                    <TextBlock Text="按曲风、气质和来源挑歌，把筛选出的歌曲放进播放队列。" TextWrapping="Wrap" />
+                </StackPanel>
+                <controls:PlaylistEntry />
+                <Rectangle Height="1" Fill="{ThemeResource SystemControlForegroundBaseLowBrush}" />
+                <StackPanel Spacing="8">
+                    <StackPanel x:Name="Shortcuts" Orientation="Horizontal" SizeChanged="Shortcuts_SizeChanged" Spacing="8">
+                        <Button Click="Local_Click" Content="本地音乐" />
+                        <Button Click="Search_Click" Content="搜索" />
+                        <Button x:Name="LoginBtn" Click="LoginBtn_Click" Content="登录" />
+                    </StackPanel>
+                    <TextBlock
+                        x:Name="Tip"
+                        Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                        Text="公开歌单可直接浏览。登录后可查看自己的歌单。"
+                        TextWrapping="Wrap" />
+                </StackPanel>
             </StackPanel>
-        </StackPanel>
-
-    </Grid>
+        </Grid>
+    </ScrollViewer>
 </Page>

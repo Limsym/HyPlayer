@@ -12,85 +12,119 @@
     <Grid>
         <TextBlock
             Grid.Row="0"
-            Margin="24,24,24,0"
-            FontSize="40"
+            Margin="20,16,20,0"
+            FontSize="32"
             FontWeight="Bold"
-            Text="本地歌曲" />
-        <Pivot Margin="15,80,30,0">
+            Text="本地音乐" />
+        <Pivot x:Name="LibraryTabs" Margin="8,60,8,0">
 
             <PivotItem Header="下载管理">
                 <Frame x:Name="DownloadPageFrame" />
             </PivotItem>
 
             <PivotItem Header="本地歌曲">
-                <Grid Margin="0,0,0,150">
+                <Grid Margin="0,0,0,118">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="60" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <StackPanel
-                        Grid.Row="0"
-                        Padding="15"
-                        Orientation="Horizontal"
-                        Spacing="10">
+                    <Grid MaxWidth="520" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
                         <Button
                             x:Name="Playall"
+                            Padding="4,6"
+                            HorizontalAlignment="Stretch"
                             Click="Playall_Click"
                             Content="播放全部" />
                         <Button
                             x:Name="Refresh"
+                            Grid.Column="1"
+                            Padding="4,6"
+                            HorizontalAlignment="Stretch"
                             Click="Refresh_Click"
                             Content="开始扫描" />
-                        <Button Click="Add_Local" Content="手动添加" />
-                        <TextBlock
-                            Grid.Row="0"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Style="{StaticResource BodyTextBlockStyle}"
-                            Text="{x:Bind NotificationText, Mode=OneWay}" />
+                        <Button
+                            Grid.Column="2"
+                            Padding="4,6"
+                            HorizontalAlignment="Stretch"
+                            Click="Add_Local"
+                            Content="手动添加" />
+                    </Grid>
+                    <StackPanel Grid.Row="1" Margin="0,10,0,6" Spacing="6">
+                        <AutoSuggestBox
+                            x:Name="LocalFilter"
+                            AutomationProperties.Name="筛选本地音乐"
+                            PlaceholderText="筛选歌名、歌手或专辑"
+                            QueryIcon="Find"
+                            QuerySubmitted="Filter_Submit"
+                            TextChanged="Filter_Changed" />
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <muxc:ProgressRing
+                                x:Name="FileLoadingIndicateRing"
+                                Width="18"
+                                Height="18"
+                                IsActive="False"
+                                Visibility="Collapsed" />
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Text="{x:Bind NotificationText, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </Grid>
                     </StackPanel>
-
-                    <Grid Grid.Row="1">
+                    <Grid Grid.Row="2">
                         <ListView
                             Name="ListBoxLocalMusicContainer"
-                            ItemsSource="{x:Bind localHyItems}"
-                            SelectionChanged="ListBoxLocalMusicContainer_SelectionChanged"
+                            ItemsSource="{x:Bind VisibleItems}"
+                            IsItemClickEnabled="True"
+                            ItemClick="LocalMusic_ItemClick"
                             SelectionMode="Single">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="classes:HyPlayItem">
-                                    <Border Height="64">
-                                        <Grid>
-                                            <StackPanel
-                                                Width="340"
-                                                Margin="10"
-                                                HorizontalAlignment="Left"
-                                                Orientation="Vertical">
-                                                <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind PlayItem.Name}" />
-                                                <TextBlock
-                                                    Foreground="Gray"
-                                                    Style="{StaticResource BodyTextBlockStyle}"
-                                                    Text="{x:Bind PlayItem.ArtistString}" />
-                                            </StackPanel>
-                                            <Button
-                                                x:Name="UploadCloud"
-                                                HorizontalAlignment="Right"
-                                                Click="UploadCloud_Click"
-                                                Tag="{x:Bind PlayItem.Url}"
-                                                ToolTipService.ToolTip="上传到云盘">
-                                                <Button.Content>
-                                                    <SymbolIcon Symbol="Upload" />
-                                                </Button.Content>
-                                            </Button>
-                                        </Grid>
-                                    </Border>
+                                    <Grid MinHeight="64" ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="4,6" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{x:Bind PlayItem.Name}"
+                                                TextTrimming="CharacterEllipsis"
+                                                ToolTipService.ToolTip="{x:Bind PlayItem.Name}" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+                                                Text="{x:Bind PlayItem.ArtistString}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="上传到云盘"
+                                            Click="UploadCloud_Click"
+                                            Tag="{x:Bind PlayItem}"
+                                            ToolTipService.ToolTip="上传到云盘">
+                                            <SymbolIcon Symbol="Upload" />
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-                        <muxc:ProgressRing
-                            x:Name="FileLoadingIndicateRing"
-                            Width="100"
-                            Height="100"
-                            IsActive="False" />
                     </Grid>
                 </Grid>
             </PivotItem>

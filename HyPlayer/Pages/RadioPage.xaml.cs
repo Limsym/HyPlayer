@@ -6,6 +6,7 @@ using HyPlayer.NeteaseApi.ApiContracts;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Xaml;
@@ -21,12 +22,12 @@ namespace HyPlayer.Pages;
 public sealed partial class RadioPage : Page, IDisposable
 {
     private bool asc;
-    private int i;
-    private int page;
+    private int _offset;
     private NCRadio Radio;
-    private bool disposedValue = false;
-    private Task _programLoaderTask;
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
+    private bool disposedValue;
+    private bool _reading, _failed, _downloading;
+    private int _ticks;
+    private CancellationTokenSource _order = new CancellationTokenSource();
     private CancellationToken _cancellationToken;
 
     public ObservableCollection<NCSong> Songs = new();
@@ -34,62 +35,71 @@ public sealed partial class RadioPage : Page, IDisposable
     public RadioPage()
     {
         InitializeComponent();
-        _cancellationToken = _cancellationTokenSource.Token;
+        _cancellationToken = _order.Token;
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        if (_programLoaderTask != null && !_programLoaderTask.IsCompleted)
-        {
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _programLoaderTask;
-            }
-            catch
-            {
-                Dispose();
-                return;
-            }
-        }
         Dispose();
     }
 
     private async Task LoadProgram()
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        _cancellationToken.ThrowIfCancellationRequested();
+        if (_reading || disposedValue || _cancellationToken.IsCancellationRequested || Radio == null) return;
+        var token = _cancellationToken;
+        _reading = true;
+        _failed = false;
+        NextPage.IsEnabled = RadioSort.IsEnabled = false;
+        NextPage.Content = "加载中";
         try
         {
-            var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.DjChannelProgramsApi,
-                new DjChannelProgramsRequest()
+            var response = await Common.NeteaseAPI.RequestAsync(NeteaseApis.DjChannelProgramsApi,
+                new DjChannelProgramsRequest
                 {
-                    RadioId = Radio.id,
-                    Limit = 100,
-                    Offset = page * 100,
-                    Asc = asc
-                });
-            if (json.IsError && json.Error.ErrorCode == 405)
+                    RadioId = Radio.id, Limit = PlaybackCatalog.RadioPageSize, Offset = _offset, Asc = asc
+                }, token);
+            token.ThrowIfCancellationRequested();
+            var data = response.IsError ? null : response.Value?.Data;
+            if (data?.Programs == null || data.Programs.Length > PlaybackCatalog.RadioPageSize)
+                throw new InvalidOperationException("未能取得节目。");
+            var known = new HashSet<string>(Songs.Select(s => s.sid), StringComparer.Ordinal);
+            var page = data.Programs.Where(x => MusicAtlasId.IsValid(x?.MainSong?.Id) && known.Add(x.MainSong.Id))
+                .Select(x => x.MapToNCFmItem()).ToList();
+            if (data.More && (page.Count == 0 || _offset + data.Programs.Length >= PlaybackQueueSnapshot.Maximum))
+                throw new InvalidOperationException("未能取得新的节目。");
+            foreach (var song in page)
             {
-                treashold = ++cooldownTime * 10;
-                page--;
-                throw new Exception($"渐进加载速度过于快, 将在 {cooldownTime * 10} 秒后尝试继续加载, 正在清洗请求");
-            }
-            NextPage.Visibility = json.Value.Data.More ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var jToken in json.Value.Data.Programs ?? [])
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var song = jToken.MapToNCFmItem();
-                song.Order = i++;
-                song.TrackId = i;
+                song.Order = Songs.Count;
+                song.TrackId = Songs.Count + 1;
                 Songs.Add(song);
             }
+            _offset += data.Programs.Length;
+            SongContainer.HasMore = data.More;
         }
-        catch (Exception ex)
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
         {
-            if (ex.GetType() != typeof(TaskCanceledException) && ex.GetType() != typeof(OperationCanceledException))
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (disposedValue || token.IsCancellationRequested) return;
+            _failed = SongContainer.HasMore = true;
+            Common.AddToTeachingTipLists("节目加载失败，可以重试本页。");
+        }
+        finally
+        {
+            _reading = false;
+            if (!disposedValue && !token.IsCancellationRequested)
+            {
+                NextPage.Content = _failed ? "重试本页" : "加载更多";
+                NextPage.IsEnabled = RadioSort.IsEnabled = true;
+                NextPage.Visibility = SongContainer.HasMore ? Visibility.Visible : Visibility.Collapsed;
+                _ticks = 3;
+                if (!SongContainer.HasMore || _failed) HyPlayList.OnTimerTicked -= GreedlyLoad;
+                else if (Common.Setting.greedlyLoadPlayContainerItems)
+                {
+                    HyPlayList.OnTimerTicked -= GreedlyLoad;
+                    HyPlayList.OnTimerTicked += GreedlyLoad;
+                }
+            }
         }
     }
 
@@ -103,7 +113,8 @@ public sealed partial class RadioPage : Page, IDisposable
                     new DjChannelDetailRequest()
                     {
                         Id = rid
-                    });
+                    }, _cancellationToken);
+                if (disposedValue || _cancellationToken.IsCancellationRequested) return;
                 if (json1.IsError)
                 {
                     Common.AddToTeachingTipLists("加载电台信息错误", json1.Error.Message);
@@ -111,158 +122,110 @@ public sealed partial class RadioPage : Page, IDisposable
                 }
                 Radio = json1.Value.RadioData.MapToNCRadio();
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+                if (!disposedValue) Common.AddToTeachingTipLists("未能取得电台信息，请稍后重试。");
+                return;
             }
 
         if (e.Parameter is NCRadio radio) Radio = radio;
+        if (disposedValue || !MusicAtlasId.IsValid(Radio?.id)) return;
 
         TextBoxRadioName.Text = Radio.name;
-        TextBoxDJ.Content = Radio.DJ.name;
+        TextBoxDJ.Content = Radio.DJ?.name ?? "未知主播";
         TextBlockDesc.Text = Radio.desc;
-        if (Common.Setting.noImage)
-        {
-            ImageRect.ImageSource = null;
-        }
-        else
-        {
-            var img = new BitmapImage();
-            ImageRect.ImageSource = img;
-            img.UriSource = new Uri(Radio.cover + "?param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER);
-        }
-        Songs.Clear();
-        SongContainer.ListSource = "rd" + Radio.id;
-        _programLoaderTask = LoadProgram();
-        if (Common.Setting.greedlyLoadPlayContainerItems)
-            HyPlayList.OnTimerTicked += GreedlyLoad;
-    }
+        if (!Common.Setting.noImage && Uri.TryCreate(Radio.cover + "?param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER,
+            UriKind.Absolute, out var image) && (image.Scheme == "https" || image.Scheme == "http"))
+            ImageRect.ImageSource = new BitmapImage(image);
 
-    int treashold = 3;
-    int cooldownTime = 0;
+        SongContainer.ListSource = "rd" + Radio.id;
+        SongContainer.HasMore = true;
+        await LoadProgram();
+    }
 
     private void GreedlyLoad()
     {
+        if (disposedValue || _reading || _failed) return;
         _ = Common.Invoke(() =>
         {
-            if (treashold > 10)
-            {
-                treashold--;
-                return;
-            }
-            if (Songs.Count > 0 && NextPage.Visibility == Visibility.Visible && treashold-- <= 0 && !disposedValue)
-            {
-                NextPage_OnClickPage_OnClick(null, null);
-                treashold = 3;
-            }
-            else if (SongContainer.Songs.Count > 0 && NextPage.Visibility == Visibility.Collapsed || disposedValue)
-            {
-                HyPlayList.OnTimerTicked -= GreedlyLoad;
-            }
+            if (!disposedValue && !_reading && !_failed && SongContainer.HasMore && --_ticks <= 0) _ = LoadProgram();
         });
     }
 
-    private void NextPage_OnClickPage_OnClick(object sender, RoutedEventArgs e)
+    private async void NextPage_OnClickPage_OnClick(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        page++;
-        _programLoaderTask = LoadProgram();
+        if (!disposedValue && SongContainer.HasMore) await LoadProgram();
     }
 
     private async void ButtonPlayAll_OnClick(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        try
-        {
-            await HyPlayList.AppendNcSource("rd" + Radio.id);
-            if (asc) HyPlayList.List.Reverse();
-            HyPlayList.SongMoveTo(0);
-        }
-        catch (Exception ex)
-        {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
-        }
+        if (disposedValue || Radio == null) return;
+        if (!SongContainer.HasMore && !_reading) HyPlayList.PlayVisible(Songs, null, Radio.id);
+        else await HyPlayList.PlaySourceAsync("rd" + Radio.id, asc: asc, cancellation: _cancellationToken);
     }
 
     private void TextBoxDJ_OnTapped(object sender, RoutedEventArgs routedEventArgs)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        Common.NavigatePage(typeof(Me), Radio.DJ.id);
+        if (!disposedValue && MusicAtlasId.IsValid(Radio?.DJ?.id)) Common.NavigatePage(typeof(Me), Radio.DJ.id);
     }
 
-    private void Button_Click(object sender, RoutedEventArgs e)
+    private async void Button_Click(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        Songs.Clear();
-        page = 0;
-        i = 0;
+        if (disposedValue || _reading || Radio == null) return;
+        HyPlayList.OnTimerTicked -= GreedlyLoad;
+        _order.Cancel();
+        _order.Dispose();
+        _order = new CancellationTokenSource();
+        _cancellationToken = _order.Token;
+        SongContainer.CancelSourceLoad();
+        _offset = 0;
         asc = !asc;
-        _programLoaderTask = LoadProgram();
+        RadioSort.Content = asc ? "最早在前" : "最新在前";
+        SongContainer.RadioAscending = asc;
+        SongContainer.HasMore = true;
+        Songs.Clear();
+        await LoadProgram();
     }
 
     private async void BtnAddAll_Clicked(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        await HyPlayList.AppendRadioList(Radio.id, asc);
+        if (disposedValue || Radio == null) return;
+        if (!SongContainer.HasMore && !_reading) HyPlayList.AppendNcSongRange(Songs.ToList());
+        else await HyPlayList.AppendRadioList(Radio.id, asc, _cancellationToken);
     }
 
     private async void ButtonDownloadAll_OnClick(object sender, RoutedEventArgs e)
     {
-        if (disposedValue) throw new ObjectDisposedException(nameof(RadioPage));
-        var result = new List<NCSong>();
+        if (disposedValue || Radio == null || _downloading) return;
+        _downloading = true;
+        var token = _cancellationToken;
         try
         {
-            bool? hasMore = true;
-            var page = 0;
-            while (hasMore is true)
-                try
-                {
-                    var json = await Common.NeteaseAPI?.RequestAsync(NeteaseApis.DjChannelProgramsApi,
-                        new DjChannelProgramsRequest()
-                        {
-                            RadioId = Radio.id,
-                            Limit = 100,
-                            Offset = page * 100,
-                            Asc = asc
-                        });
-                    hasMore = json.Value?.Data?.More is true;
-                    foreach (var jToken in json.Value?.Data?.Programs ?? [])
-                    {
-                        _cancellationToken.ThrowIfCancellationRequested();
-                        var song = jToken.MapToNCFmItem();
-                        song.Order = i++;
-                        song.TrackId = i;
-                        result.Add(song);
-                    }
-                    page++;
-                }
-                catch (Exception ex)
-                {
-                    Common.AddToTeachingTipLists(ex.Message,
-                        (ex.InnerException ?? new Exception()).Message);
-                }
+            var songs = !SongContainer.HasMore && !_reading ? Songs.ToList() :
+                await HyPlayList.ReadCatalogAsync("rd" + Radio.id, asc, token);
+            if (disposedValue || token.IsCancellationRequested) return;
+            if (songs?.Count > 0) DownloadManager.AddDownload(songs);
+            else Common.AddToTeachingTipLists("未取得完整节目列表，请稍后重试。");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Common.AddToTeachingTipLists(ex.Message, (ex.InnerException ?? new Exception()).Message);
+            if (!disposedValue && !token.IsCancellationRequested)
+                Common.AddToTeachingTipLists("未能添加下载，请稍后重试。");
         }
-        DownloadManager.AddDownload(result);
+        finally { _downloading = false; }
     }
 
     private void Dispose(bool disposing)
     {
-        if (!disposedValue)
-        {
-            if (disposing)
-            {
-                ImageRect.ImageSource = null;
-                SongContainer.Dispose();
-                Songs.Clear();
-                _cancellationTokenSource.Dispose();
-            }
-
-            disposedValue = true;
-        }
+        if (disposedValue) return;
+        disposedValue = true;
+        if (!disposing) return;
+        HyPlayList.OnTimerTicked -= GreedlyLoad;
+        _order.Cancel();
+        ImageRect.ImageSource = null;
+        SongContainer.Dispose();
+        Songs.Clear();
+        _order.Dispose();
     }
 
     ~RadioPage()

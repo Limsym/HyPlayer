@@ -77,6 +77,9 @@ public class SongLyric
     public static SongLyric NoLyric = new()
     { LyricLine = new LrcLyricsLine("无歌词 请欣赏", TimeSpan.Zero) };
 
+    public static SongLyric ReadyForPlay = new()
+    { LyricLine = new LrcLyricsLine("播放后显示歌词", TimeSpan.Zero) };
+
     public static SongLyric LoadingLyric = new()
     { LyricLine = new LrcLyricsLine("加载歌词中...", TimeSpan.Zero) };
 
@@ -173,6 +176,7 @@ public class NCFmItem : NCSong
 
 public class NCSong
 {
+    public bool DetailPending;
     public NCAlbum Album;
     public string alias;
     public List<NCArtist> Artist;
@@ -195,14 +199,18 @@ public class NCSong
     public Uri Cover =>
         Common.Setting.noImage
             ? null
-            : new Uri((Album.cover ??
+            : new Uri((Album?.cover ??
                        "http://p4.music.126.net/UeTuwE7pvjBpypWLudqukA==/3132508627578625.jpg") +
                       "?param=" +
                       StaticSource.PICSIZE_SINGLENCSONG_COVER);
 
     public string ArtistString
     {
-        get { return string.Join(" / ", Artist.Select(t => t.name)); }
+        get
+        {
+            var names = Artist?.Where(t => !string.IsNullOrWhiteSpace(t?.name)).Select(t => t.name).ToArray();
+            return names?.Length > 0 ? string.Join(" / ", names) : "未知歌手";
+        }
     }
 
     public static NCSong CreateFromJson(JToken song)
@@ -282,6 +290,7 @@ public class SimpleListItem
 
 public class PlayItem
 {
+    public bool DetailPending;
     public NCAlbum Album;
     public List<NCArtist> Artist;
     public int Bitrate;
@@ -303,10 +312,14 @@ public class PlayItem
 
     public string ArtistString
     {
-        get { return string.Join(" / ", Artist.Select(t => t.name)); }
+        get
+        {
+            var names = Artist?.Where(t => !string.IsNullOrWhiteSpace(t?.name)).Select(t => t.name).ToArray();
+            return names?.Length > 0 ? string.Join(" / ", names) : "未知歌手";
+        }
     }
 
-    public string AlbumString => Album.name ?? "未知专辑";
+    public string AlbumString => string.IsNullOrWhiteSpace(Album?.name) ? "未知专辑" : Album.name;
 
     public NCSong ToNCSong()
     {
@@ -318,6 +331,10 @@ public class PlayItem
             LengthInMilliseconds = LengthInMilliseconds,
             sid = Id,
             songname = Name,
+            alias = InfoTag,
+            transname = Translation,
+            CDName = CDName,
+            DetailPending = DetailPending,
             TrackId = TrackId
         };
     }

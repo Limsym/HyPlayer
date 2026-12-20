@@ -13,7 +13,6 @@ using Windows.ApplicationModel.Activation;
 using Windows.ApplicationModel.ExtendedExecution;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage;
-using Windows.Storage.AccessCache;
 using Windows.System;
 using Windows.UI.StartScreen;
 using Windows.UI.Xaml;
@@ -120,9 +119,15 @@ sealed partial class App : Application
         //ClearExtendedExecution(executionSession);
     }
 
-    private void App_EnteredBackground(object sender, EnteredBackgroundEventArgs e)
+    private async void App_EnteredBackground(object sender, EnteredBackgroundEventArgs e)
     {
-        Common.IsInBackground = true;
+        var deferral = e.GetDeferral();
+        try
+        {
+            Common.IsInBackground = true;
+            await HyPlayList.SavePlaybackAsync(true);
+        }
+        finally { deferral.Complete(); }
     }
 
     protected override void OnActivated(IActivatedEventArgs args)
@@ -301,47 +306,24 @@ sealed partial class App : Application
 
         }
         // 本地播放
-        else if (args is FileActivatedEventArgs)
+        else if (args is FileActivatedEventArgs activation)
         {
-            HyPlayList.PlaySourceId = "local";
-            Common.isExpanded = true;
-            ApplicationData.Current.LocalSettings.Values["curPlayingListHistory"] = "[]";
-
-            NavigateToRootPage();
-            Window.Current.Activate();
-
-            if (HyPlayList.Player == null)
-                HyPlayList.InitializeHyPlaylist();
-            foreach (var storageItem in (args as FileActivatedEventArgs).Files)
+            // A FileActivatedEventArgs is not a LaunchActivatedEventArgs. Reuse an existing
+            // window and only hand the selected file capabilities to the media queue.
+            if (rootFrame.Content == null)
             {
-                var file = (StorageFile)storageItem;
-                var folder = await file.GetParentAsync();
-                if (folder != null)
-                {
-                    if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(folder.Path.GetHashCode().ToString()))
-                        StorageApplicationPermissions.FutureAccessList.AddOrReplace(folder.Path.GetHashCode().ToString(),
-                            folder);
-                }
-                else
-                {
-                    if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(file.Path.GetHashCode().ToString()))
-                        StorageApplicationPermissions.FutureAccessList.AddOrReplace(file.Path.GetHashCode().ToString(),
-                            file);
-                }
-
-                await HyPlayList.AppendStorageFile(file);
+                Common.isExpanded = true;
+                NavigateToRootPage();
             }
-
-            HyPlayList.PlaySourceId = "local";
-            HyPlayList.SongMoveTo(0);
+            Window.Current.Activate();
+            if (HyPlayList.Player == null) HyPlayList.InitializeHyPlaylist();
+            await HyPlayList.OpenLocalFilesAsync(activation.Files.OfType<StorageFile>(), append: false);
         }
-
-
     }
 
     private void NavigateToRootPage(IActivatedEventArgs args = null)
     {
-        rootFrame.Navigate(typeof(MainPage), (args as LaunchActivatedEventArgs).Arguments);
+        rootFrame.Navigate(typeof(MainPage), (args as LaunchActivatedEventArgs)?.Arguments ?? string.Empty);
     }
 
     /// <summary>
@@ -364,13 +346,11 @@ sealed partial class App : Application
     private async void OnSuspending(object sender, SuspendingEventArgs e)
     {
         var deferral = e.SuspendingOperation.GetDeferral();
-        await HistoryManagement.SetcurPlayingListHistory(HyPlayList.List
-            .Where(t => t.ItemType == HyPlayItemType.Netease)
-            .Select(t => t.PlayItem.Id).ToList());
-        if (Common.XboxGameBarWidget != null)
+        try
         {
-            Common.XboxGameBarWidget.Close();
+            await HyPlayList.SavePlaybackAsync(true);
+            Common.XboxGameBarWidget?.Close();
         }
-        deferral.Complete();
+        finally { deferral.Complete(); }
     }
 }

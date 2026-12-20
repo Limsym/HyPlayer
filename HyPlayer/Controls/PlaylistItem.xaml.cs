@@ -2,14 +2,12 @@
 
 using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
-using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.Pages;
 using System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media.Animation;
-using HyPlayer.NeteaseApi.ApiContracts.Playlist;
 
 #endregion
 
@@ -30,7 +28,18 @@ public sealed partial class PlaylistItem : UserControl, IDisposable
 
     private void UIElement_OnTapped(object sender, TappedRoutedEventArgs e)
     {
-        Common.NavigatePage(typeof(SongListDetail), playList, new DrillInNavigationTransitionInfo());
+        Open_Click(sender, e);
+    }
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        if (MusicAtlasId.IsValid(playList?.plid))
+            Common.NavigatePage(typeof(SongListDetail), playList, new DrillInNavigationTransitionInfo());
+    }
+
+    private void Map_Click(object sender, RoutedEventArgs e)
+    {
+        if (MusicAtlasId.IsValid(playList?.plid)) Common.NavigatePage(typeof(MusicAtlasPage), playList);
     }
 
     private void UIElement_OnPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -51,62 +60,23 @@ public sealed partial class PlaylistItem : UserControl, IDisposable
     private async void PlayAllBtn_Click(object sender, RoutedEventArgs e)
     {
         //播放全部歌曲
-        HyPlayList.RemoveAllSong();
-        await HyPlayList.AppendPlayList(playList.plid);
-        HyPlayList.PlaySourceId = playList.plid;
-        HyPlayList.NowPlaying = -1;
-        HyPlayList.SongMoveNext();
-    }
-
-    private async void ItemPublicPlayList_Click(object sender, RoutedEventArgs e)
-    {
-        var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistPrivacyApi,
-            new PlaylistPrivacyRequest()
-            {
-                Id = playList.plid
-            });
-        if (result.IsError)
-        {
-            Common.AddToTeachingTipLists("公开歌单失败", result.Error?.Message ?? "未知错误");
-        }
-        else
-        {
-            Common.AddToTeachingTipLists("成功公开歌单");
-            _ = Common.PageBase?.LoadSongList();
-        }
-    }
-
-    private async void ItemDelPlayList_Click(object sender, RoutedEventArgs e)
-    {
-        var result = await Common.NeteaseAPI.RequestAsync(NeteaseApis.PlaylistDeleteApi,
-            new PlaylistDeleteRequest()
-            {
-                Id = playList.plid
-            });
-        if (result.IsError)
-        {
-            Common.AddToTeachingTipLists("删除歌单失败", result.Error?.Message ?? "未知错误");
-        }
-        else
-        {
-            Common.AddToTeachingTipLists("成功删除");
-            _ = Common.PageBase?.LoadSongList();
-            Common.NavigateRefresh();
-        }
+        if (playList != null) await HyPlayList.PlaySourceAsync("pl" + playList.plid);
     }
 
     private void UserControl_Loaded(object sender, RoutedEventArgs e)
     {
-        if (Common.Setting.noImage) ImageContainer.Source = null;
+        if (disposedValue || playList == null) return;
+        if (Common.Setting.noImage || !Uri.TryCreate(playList.cover, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            ImageContainer.Source = null;
         else
         {
-            if (playList.cover is not null)
-                ImageContainerSource.UriSource =
-                new Uri(playList.cover + "?param=" + StaticSource.PICSIZE_PLAYLIST_ITEM_COVER);
+            var suffix = string.IsNullOrEmpty(uri.Query) ? "?param=" : "&param=";
+            ImageContainerSource.UriSource = new Uri(uri.AbsoluteUri + suffix + StaticSource.PICSIZE_PLAYLIST_ITEM_COVER);
+            ImageContainer.Source = ImageContainerSource;
         }
-
-        TextBlockPLName.Text = playList.name;
-        TextBlockPLAuthor.Text = playList.creater.name ?? "网易云音乐";
+        TextBlockPLName.Text = playList.name ?? "未命名歌单";
+        TextBlockPLAuthor.Text = playList.creater?.name ?? "网易云音乐";
         StoryboardIn.Begin();
     }
 

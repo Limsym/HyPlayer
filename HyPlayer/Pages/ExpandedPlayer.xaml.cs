@@ -104,6 +104,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
         HyPlayList.OnPause += HyPlayList_OnPause;
         HyPlayList.OnPlay += HyPlayList_OnPlay;
         HyPlayList.OnPlayItemChange += OnSongChange;
+        HyPlayList.OnSelectionPreview += OnSongChange;
         HyPlayList.OnSongCoverChanged += RefreshAlbumCover;
         HyPlayList.OnLyricLoaded += HyPlayList_OnLyricLoaded;
         Window.Current.SizeChanged += Current_SizeChanged;
@@ -592,6 +593,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
     {
         _ = Common.Invoke(() =>
         {
+            if (disposedValue) return;
             _lyricIsReadyToGo = true;
             if (_lyricIsCleaning) return;
             if (HyPlayList.LyricInfo.PureLyricInfo is not ALRCLyricInfo alrcLyricInfo)
@@ -608,7 +610,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
                 2 => TextAlignment.Right,
                 _ => TextAlignment.Left
             });
-            LyricBox.ReflowTime(0);
+            LyricBox.ReflowTime((long)HyPlayList.DisplayPosition.TotalMilliseconds);
             lastlrcid = HyPlayList.NowPlayingHashCode;
             if (HyPlayList.NowPlayingItem == null) return;
             LyricBox.Width = LyricWidth;
@@ -673,11 +675,14 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
 
     public void OnSongChange(HyPlayItem mpi)
     {
-        var lyricIsReady = lastlrcid == HyPlayList.NowPlayingItem.GetHashCode();
+        if (disposedValue) return;
+        var lyricIsReady = lastlrcid != 0 && lastlrcid == HyPlayList.NowPlayingHashCode;
         _lyricIsReadyToGo = lyricIsReady;
         _lyricHasBeenLoaded = lyricIsReady;
         _ = Common.Invoke(() =>
         {
+            if (disposedValue || !ReferenceEquals(mpi?.PlayItem, HyPlayList.NowPlayingItem?.PlayItem)) return;
+            if (HyPlayList.CoverBuffer == null) ImageAlbumSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
             var artistText = mpi?.PlayItem?.ArtistString;
             SingerTextBlock.Text = artistText;
             TextBlockSongTitle.Text = mpi?.PlayItem?.Name;
@@ -688,7 +693,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
                 //LyricBox.Children.Clear();
 
                 //LyricBox.Children.Add(new TextBlock() { Text = "当前暂无歌曲播放" });
-                ImageAlbum.Source = null;
+                ImageAlbumSource.UriSource = new Uri("ms-appx:///Assets/icon.png");
             }
 
             if (mpi?.PlayItem == null) return;
@@ -702,7 +707,8 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
                     lock (LyricList)
                     {
                         LyricList.Clear();
-                        LyricList.Add(new LyricItemModel(SongLyric.LoadingLyric));
+                        LyricList.Add(new LyricItemModel(HyPlayList.Player.Source != null || HyPlayList.Preparing ?
+                            SongLyric.LoadingLyric : SongLyric.ReadyForPlay));
                     }
 
                     LyricBox.Width = LyricWidth;
@@ -715,7 +721,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
             }
 
             needRedesign++;
-            if (Common.Setting.animationAdaptBPM)
+            if (HyPlayList.Player.Source != null && Common.Setting.animationAdaptBPM)
                 InitializeBPM();
         });
     }
@@ -778,10 +784,10 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
 
     private void BtnPlayStateChange_OnClick(object sender, RoutedEventArgs e)
     {
-        if (HyPlayList.IsPlaying)
-            HyPlayList.Player.Pause();
+        if (HyPlayList.CanPause)
+            _ = HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PauseFadeOut);
         else
-            HyPlayList.Player.Play();
+            _ = HyPlayList.SongFadeRequest(HyPlayList.SongFadeEffectType.PlayFadeIn);
     }
 
     private void ToggleButtonTranslation_OnClick(object sender, RoutedEventArgs e)
@@ -1342,7 +1348,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
 
     public async Task RefreshAlbumCover(int hashCode, IBuffer coverStream)
     {
-        if (HyPlayList.CoverStream.Size == 0) return;
+        if (disposedValue || coverStream == null || coverStream.Length == 0 || hashCode != HyPlayList.NowPlayingHashCode) return;
         await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, async () =>
         {
             using var stream = new InMemoryRandomAccessStream();
@@ -1354,6 +1360,8 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
                 {
                     if (hashCode != HyPlayList.NowPlayingHashCode) return;
                     var isBright = await IsBrightAsync(stream);
+                    if (disposedValue || hashCode != HyPlayList.NowPlayingHashCode) return;
+                    stream.Seek(0);
                     await ImageAlbumSource.SetSourceAsync(stream);
                     if (Common.Setting.expandedPlayerBackgroundType == 0 && Background?.GetType() != typeof(ImageBrush))
                     {
@@ -1500,6 +1508,7 @@ public sealed partial class ExpandedPlayer : Page, IDisposable
             HyPlayList.OnPause -= HyPlayList_OnPause;
             HyPlayList.OnPlay -= HyPlayList_OnPlay;
             HyPlayList.OnPlayItemChange -= OnSongChange;
+            HyPlayList.OnSelectionPreview -= OnSongChange;
             HyPlayList.OnLyricLoaded -= HyPlayList_OnLyricLoaded;
             HyPlayList.OnTimerTicked -= HyPlayList_OnTimerTicked;
             Common.OnEnterForegroundFromBackground -= OnEnteringForeground;
