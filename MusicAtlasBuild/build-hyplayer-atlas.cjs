@@ -58,7 +58,18 @@ restore();render();choose(selected);`);
 replace('<head><meta charset="utf-8"/>', '<head><meta charset="utf-8"/><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'"/>');
 html = require('./atlas-genres-transform.cjs')(html);
 html = require('./atlas-dimensions-transform.cjs')(html);
-const out = '../HyPlayer/Assets/MusicAtlas/index.html';
+const android = process.argv.includes('--android');
+if (android) {
+  html = require('./atlas-host-transform.cjs')(html, true);
+  html = require('./atlas-android-transform.cjs')(html);
+}
+const out = android ? '../android/feature/atlas/src/main/assets/music-atlas/index.html' : '../HyPlayer/Assets/MusicAtlas/index.html';
 fs.mkdirSync(path.dirname(out), {recursive:true});
+if (android) {
+  const seed = JSON.parse(fs.readFileSync('../MusicAtlasData/classifications.json', 'utf8').replace(/^\uFEFF/,''));
+  if (seed.schema !== 4 || seed.tracks || !seed.categories?.length || !seed.overrides) throw Error('Invalid seed');
+  fs.writeFileSync(path.join(path.dirname(out),'classifications.json'), JSON.stringify(seed) + '\n');
+  html = html.replaceAll('\r\n', '\n');
+}
 fs.writeFileSync(out,html);
 console.log(out);

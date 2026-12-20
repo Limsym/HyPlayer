@@ -12,11 +12,21 @@ android {
         applicationId = "io.github.limsym.hyplayer"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-p0"
+        versionCode = 3
+        versionName = "0.2.1-preview"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" }
+        debug { applicationIdSuffix = ".preview" }
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            matchingFallbacks += listOf("release")
+            // Local sideload build. Reuse this workstation's debug certificate for in-place preview
+            // upgrades, but do not expose the debugger or configure a production signing identity.
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            isJniDebuggable = false
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -28,6 +38,11 @@ android {
 kotlin { jvmToolchain(21); compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation(libs.lifecycle.viewmodel)
+    implementation(libs.lifecycle.runtime)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    testImplementation(libs.junit)
     implementation(project(":core:data"))
     implementation(project(":core:playback"))
     implementation(project(":feature:atlas"))

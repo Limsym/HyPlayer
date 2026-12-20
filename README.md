@@ -1,13 +1,18 @@
 # HyPlayer Music Atlas · 音乐地图
 
-本 fork 在 HyPlayer 2.1.38 基础上加入歌单音乐地图、曲风 / 气质 / 来源三维度分类和播放页分类编辑。当前发布版本为 **2.1.38.6042 / Windows x64**。
+此非官方版本在 HyPlayer 基础上加入歌单音乐地图，支持按曲风、气质、来源筛选歌曲和编辑分类。
 
-- **[下载安装包](https://github.com/Limsym/HyPlayer/releases/latest)**：下载 `HyPlayer-MusicAtlas-2.1.38.6042-x64.zip`，完整解压后按说明安装。ZIP 包含运行依赖、公开签名证书、完整修改源码，以及可直接使用的 52 首人工分类配置。
-- **[安装、分类迁移与构建说明](README-MUSIC-ATLAS.md)**：现有同身份应用原位更新；首次安装自动载入随附分类，已有分类不覆盖。
-- **[人工分类数据](MusicAtlasData/classifications.json)**：真实的本机人工修正，不包含网易云登录信息或个人歌单列表。
-- **[Android 开发文档与 TODO](DevelopDoc/Android/README.md)**：Find X8s / ColorOS 17 移植路线与验收。
+## Android
 
-这是非官方完整播放器集成包。登录、播放与会员权限沿用 HyPlayer；首次安装需信任本构建的公开签名证书。`music-atlas` 是本 fork 的功能分支，尚未提交或合并到上游。
+**[下载 HyPlayer 0.2.1 预览版 APK（构建 3）](https://github.com/Limsym/HyPlayer/releases/download/android-v0.2.1-preview-3/HyPlayer-0.2.1-preview-3.apk)** · [版本说明与校验值](https://github.com/Limsym/HyPlayer/releases/tag/android-v0.2.1-preview-3) · [安卓源码与测试](https://github.com/Limsym/HyPlayer/tree/android/p0/DevelopDoc/Android)
+
+支持 Android 10 及以上。预览版使用开发调试证书签名，已关闭应用调试，与旧版 P0 分开存储。安装后可在“音乐库”打开热歌榜或选择本地音频。在“我的 → 导入分类”预览从 Windows 导出的 JSON，覆盖前请先备份。请勿公开个人分类文件。
+
+## Windows x64
+
+- [下载 Windows 正式发布包 2.1.38.6043-r1](https://github.com/Limsym/HyPlayer/releases/tag/music-atlas-v2.1.38.6043-r1) · 解压 ZIP 后按随包说明安装。已有更高版本时请勿降级。
+- [Windows 开发分支与构建说明](https://github.com/Limsym/HyPlayer/blob/music-atlas/README-MUSIC-ATLAS.md) · 6046 为源码预览版，尚未发布 Windows 安装包。
+- [内置分类数据](MusicAtlasData/classifications.json) · 外部账号、会员和曲目播放权限仍以服务平台为准。
 
 以下保留上游项目说明与许可证信息。
 

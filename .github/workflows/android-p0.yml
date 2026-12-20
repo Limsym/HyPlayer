@@ -1,10 +1,10 @@
-name: Android P0
+name: Android preview checks
 
 on:
   push:
-    paths: ['android/**', '.github/workflows/android-p0.yml']
+    paths: ['android/**', 'MusicAtlasBuild/**', 'MusicAtlasData/**', '.github/workflows/android-p0.yml']
   pull_request:
-    paths: ['android/**', '.github/workflows/android-p0.yml']
+    paths: ['android/**', 'MusicAtlasBuild/**', 'MusicAtlasData/**', '.github/workflows/android-p0.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,6 +18,19 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate local map assets and run browser regressions
+        working-directory: MusicAtlasBuild
+        run: |
+          npm install --ignore-scripts --no-package-lock --no-fund --no-audit
+          npx --no-install playwright install --with-deps chromium
+          node build-hyplayer-atlas.cjs
+          node test.cjs
+          node build-hyplayer-atlas.cjs --android
+          git diff --exit-code -- ../android/feature/atlas/src/main/assets/music-atlas
+          node test-host.cjs --android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,9 +55,16 @@ jobs:
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Build and verify
-        run: ./gradlew --no-daemon :app:assembleDebug testDebugUnitTest lintDebug
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug :app:assemblePreview testDebugUnitTest lintDebug :app:lintPreview \
+            :core:data:assembleDebugAndroidTest :core:playback:assembleDebugAndroidTest :feature:atlas:assembleDebugAndroidTest
+          apk=app/build/outputs/apk/preview/app-preview.apk
+          python3 -B -m unittest discover -s tools -p 'test_*.py'
+          python3 tools/check_apk.py "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: hyplayer-p0-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: hyplayer-preview-test-signed
+          path: android/app/build/outputs/apk/preview/app-preview.apk
           if-no-files-found: error

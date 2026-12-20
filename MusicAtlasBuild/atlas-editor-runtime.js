@@ -1,6 +1,61 @@
-function ensureFineGenres(){for(const t of tracks)for(const name of t.styles||[]){const root='nc:'+name.split('-')[0];if(!categories.some(c=>c.id===root))categories.push({id:root,dim:'genre',name:name.split('-')[0],color:palette[categories.length%palette.length]});const id='nc:'+name;if(!categories.some(c=>c.id===id))categories.push({id,dim:'genre',name,parent:root,color:palette[categories.length%palette.length]})}}
+function ensureFineGenres(){
+ const known=new Set(categories.map(c=>c.id));
+ for(const t of tracks)for(const name of t.styles||[]){
+  const id='nc:'+name;if(known.has(id))continue;
+  const root='nc:'+name.split('-')[0];
+  if(!known.has(root)){known.add(root);categories.push({id:root,dim:'genre',name:name.split('-')[0],color:palette[categories.length%palette.length]})}
+  if(id!==root){known.add(id);categories.push({id,dim:'genre',name,parent:root,color:palette[categories.length%palette.length]})}
+ }
+}
 function tagState(t,dim){return Object.hasOwn(overrides[t.id]||{},dim)||dim==='source'||(dim==='mood'&&moodCorrection(t)&&autoMoodTags(t).length)?'known':dim==='genre'?t.genreState||'pending':t.emotionState||'pending'}
 function providerText(t,dim){const values=dim==='genre'?t.styles||[]:t.emotions||[],state=dim==='genre'?t.genreState:t.emotionState;return values.length?values.join('、')+(state==='failed'?'（更新失败，显示缓存）':''):({known:'未提供',pending:'正在查询',failed:'查询失败'}[state]||'尚未查询')}
+// A metadata or cross-window update may arrive halfway through typing a Chinese tag.
+// Defer destructive DOM work until the IME commits. Draft names never enter a saved configuration.
+let composingTag = null, tagRefreshQueued = false;
+document.addEventListener('compositionstart', event => {
+  if (event.target.closest?.('#tagEditor')) composingTag = event.target;
+});
+function finishTagComposition(event) {
+  if (event.target !== composingTag) return;
+  composingTag = null;
+  if (tagRefreshQueued) {
+    tagRefreshQueued = false;
+    setTimeout(refreshTagEditor, 0);
+  }
+}
+document.addEventListener('compositionend', finishTagComposition);
+document.addEventListener('focusout', finishTagComposition);
+
+function refreshTagEditor() {
+  const modal = $('songDetails'), form = $('tagEditor');
+  if (!editId || (!editorOnly && !modal.open)) return;
+  if (composingTag && form.contains(composingTag)) { tagRefreshQueued = true; return }
+  const name = form.querySelector('.tag-create input'), parent = form.querySelector('.tag-create select');
+  const focused = document.activeElement;
+  const selector = focused === name ? '.tag-create input' : focused === parent ? '.tag-create select' :
+    focused === $('tagSearch') ? '#tagSearch' : null;
+  const draft = {
+    name:name?.value || '', parent:parent?.value || '', open:!!form.querySelector('details')?.open,
+    start:focused?.selectionStart, end:focused?.selectionEnd, direction:focused?.selectionDirection,
+    modal:modal.scrollTop, page:window.scrollY, results:$('tagResults')?.scrollTop || 0,
+  };
+  editSong(editId);
+  const choice = form.querySelector('.tag-create select');
+  if (choice) {
+    form.querySelector('.tag-create input').value = draft.name;
+    form.querySelector('details').open = draft.open;
+    if ([...choice.options].some(o => o.value === draft.parent)) choice.value = draft.parent;
+  }
+  const target = selector && form.querySelector(selector);
+  if (target) {
+    target.focus({preventScroll:true});
+    if (Number.isInteger(draft.start)) target.setSelectionRange(draft.start, draft.end, draft.direction);
+  }
+  if ($('tagResults')) $('tagResults').scrollTop = draft.results;
+  modal.scrollTop = draft.modal;
+  if (editorOnly) window.scrollTo(0,draft.page);
+}
+
 let editQuery='';
 function editSong(id){
  if(editId!==id)editQuery='';

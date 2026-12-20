@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "build": "node build-hyplayer-atlas.cjs",
+    "build:android": "node build-hyplayer-atlas.cjs --android",
     "test": "node test.cjs"
   },
   "devDependencies": {
